@@ -488,6 +488,20 @@ styleEl.textContent = `
 .mp-actions .wide{grid-column:1/-1}
 .mp-ctrl-bar{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 /* True 16:9 widescreen living-room TV layout */
+.mp-react{--rc:var(--rim);border-color:var(--rc)}
+.mp-react .label{color:var(--rc);margin-bottom:8px}
+.mp-react-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.mp-react-grid button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:64px;padding:8px 4px;border-color:var(--rc);font:600 12px/1.2 var(--mono);letter-spacing:0;text-transform:none;touch-action:manipulation}
+.mp-react-grid button .e{font-size:26px;line-height:1}
+.mp-react-grid button .n{position:absolute;top:3px;right:6px;font:700 11px var(--pixel);color:var(--rc)}
+.mp-react-grid button:active{background:var(--rc);color:#040b1f}
+#mpReactFx{position:fixed;inset:0;z-index:60;pointer-events:none;overflow:hidden}
+.mp-react-pop{position:absolute;bottom:14%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;animation:mpReactUp 2.6s ease-out both}
+.mp-react-pop .e{font-size:46px;line-height:1.1}
+.mp-react-pop .t{font:700 12px/1.3 var(--mono);color:#fff;background:rgba(4,11,31,.88);border:2px solid var(--pc,#fff);padding:2px 7px;white-space:nowrap}
+body.tv-mode .mp-react-pop .e{font-size:clamp(60px,7vw,110px)}
+body.tv-mode .mp-react-pop .t{font-size:clamp(15px,1.5vw,24px)}
+@keyframes mpReactUp{0%{opacity:0;transform:translate(-50%,40px) scale(.4)}12%{opacity:1;transform:translate(-50%,0) scale(1.15)}20%{transform:translate(-50%,-14px) scale(1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-46vh) scale(1)}}
 body.tv-mode #app{max-width:min(1400px,96vw);padding:14px 20px 24px}
 body.tv-mode .panel{background:rgba(7,16,40,.82)}
 .tv-layout{display:grid;grid-template-columns:1fr;gap:14px}
@@ -582,6 +596,79 @@ function applyDuplicatePenalty(entries, enabled){
     const finalPts = isDup ? Math.round(e.pts / 2) : e.pts;
     return Object.assign({}, e, { origPts: e.pts, pts: finalPts, dup: !!isDup });
   });
+}
+/* ---------- Reactions (Live Room): each deck has its own set, shown on the reveal and the podium ---------- */
+const REACTIONS = {
+  general:   { color: "#4fd8ff", set: [["\u{1F93F}", "Deep!"], ["\u{1F9E0}", "Big brain"], ["\u{1F988}", "Savage"], ["\u{1F419}", "Weird one"], ["\u{1F41F}", "Small fry"], ["\u2693\uFE0F", "Dead weight"]] },
+  medical:   { color: "#34f59a", set: [["\u{1FA7A}", "Healthy!"], ["\u{1F9E0}", "Paging Dr. Genius"], ["\u{1F489}", "Stat!"], ["\u{1F691}", "Call 911"], ["\u{1F48A}", "Take two"], ["\u{1F480}", "Flatlined"]] },
+  ent:       { color: "#ff934f", set: [["\u{1F50A}", "Loud & clear"], ["\u{1F443}", "Sniffed it out"], ["\u{1F62E}", "Say ahh"], ["\u{1F442}", "Say what?"], ["\u{1F927}", "Bless you"], ["\u{1F637}", "Hard to swallow"]] },
+  cyber:     { color: "#5dff7a", set: [["\u{1F4A5}", "Zero-day!"], ["\u{1F513}", "Pwned"], ["\u{1F6E1}\uFE0F", "Blocked"], ["\u{1F3A3}", "Got phished"], ["\u{1F6A8}", "False positive"], ["\u{1F916}", "404 brain"]] },
+  christmas: { color: "#ff6b76", set: [["\u{1F381}", "Nice list"], ["\u{1F608}", "Naughty list"], ["\u{1F98C}", "Sleighed it"], ["\u{1F385}", "Ho ho ho"], ["\u26C4\uFE0F", "Snow way"], ["\u{1F976}", "Ice cold"]] },
+};
+const REACT_GAP = 500, REACT_BATCH = 350, REACT_MAX_POPS = 24;
+function reactPool(){ return (LR.settings && LR.settings.poolKey) || "general"; }
+function reactSet(){
+  const T = reactPool() === "afterdark" ? window.FathomAfterDarkReactions : null;
+  return T || REACTIONS[reactPool()] || REACTIONS.general;
+}
+function reactOpen(){ return LR.phase === "reveal" || LR.phase === "podium"; }
+function reactBarHtml(){
+  const r = reactSet();
+  return `
+    <div class="panel mp-react" id="mpReact" style="--rc:${r.color}">
+      <div class="label">React</div>
+      <div class="mp-react-grid">
+        ${r.set.map((x, i) => `<button type="button" data-react="${i}" aria-label="React: ${esc(x[1])}"><span class="e" aria-hidden="true">${x[0]}</span><span>${esc(x[1])}</span><span class="n num"></span></button>`).join("")}
+      </div>
+    </div>`;
+}
+function wireReactBar(){
+  LR.reactCount = {};
+  document.querySelectorAll("#mpReact button[data-react]").forEach(b => {
+    b.onclick = () => {
+      const now = Date.now(), k = +b.dataset.react;
+      if (!reactOpen() || now - (LR.reactAt || 0) < REACT_GAP) return;
+      LR.reactAt = now;
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {}
+      if (LR.role === "client") {
+        showReaction(k, LR.myId);
+        try { LR.hostConn.send({ type: "react", k }); } catch (e) {}
+      } else hostReact("host", k);
+    };
+  });
+}
+function showReaction(k, id){
+  const x = reactSet().set[k], pl = LR.players.find(q => q.id === id);
+  if (!x || !pl) return;
+  const c = LR.reactCount || (LR.reactCount = {});
+  c[k] = (c[k] || 0) + 1;
+  const n = document.querySelector('#mpReact button[data-react="' + k + '"] .n');
+  if (n) n.textContent = c[k];
+  let fx = $("mpReactFx");
+  if (!fx) { fx = document.createElement("div"); fx.id = "mpReactFx"; fx.setAttribute("aria-hidden", "true"); document.body.appendChild(fx); }
+  while (fx.children.length >= REACT_MAX_POPS) fx.firstChild.remove();
+  const el = document.createElement("div");
+  el.className = "mp-react-pop";
+  el.style.left = (22 + Math.random() * 56) + "%";
+  el.style.setProperty("--pc", pl.color);
+  el.innerHTML = `<span class="e">${x[0]}</span><span class="t">${esc(pl.name)}: ${esc(x[1])}</span>`;
+  fx.appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+}
+// The host checks each tap, then sends them out in small batches so a busy room does not flood the relay.
+function hostReact(id, k){
+  if (!reactOpen() || !Number.isInteger(k) || !reactSet().set[k] || !LR.players.some(q => q.id === id)) return;
+  const at = LR.reactLast || (LR.reactLast = {}), now = Date.now();
+  if (now - (at[id] || 0) < REACT_GAP * 0.6) return;
+  at[id] = now;
+  showReaction(k, id);
+  const room = LR;
+  (room.reactQueue || (room.reactQueue = [])).push([id, k]);
+  if (room.reactTimer) return;
+  room.reactTimer = setTimeout(() => {
+    const r = room.reactQueue; room.reactQueue = []; room.reactTimer = null;
+    if (room === LR && reactOpen()) broadcast({ type: "react", r });
+  }, REACT_BATCH);
 }
 /* ---------- Voting (optional, 3+ players): 20% depth, 80% share of the votes ---------- */
 const VOTE_MIN = 3, VOTE_DEPTH = 0.2, VOTE_MS = 30000;
@@ -1903,6 +1990,7 @@ function showPodium(players, heading, onPlayAgain, opts){
   const isTeam = !!(opts && opts.teamBattle);
   syncSubs(players, null, isTeam);
   const isTv = opts && opts.isTv;
+  const canReact = !!LR.role && LR.phase === "podium" && !isTv;
   if (isTeam) {
     const ts = computeTeamScores(players);
     const redAvg = ts.red.avgPts * 10, blueAvg = ts.blue.avgPts * 10;
@@ -1938,11 +2026,13 @@ function showPodium(players, heading, onPlayAgain, opts){
           `).join("")}
         </div>
       </div>
-      <div class="mp-actions">
+      ${canReact ? reactBarHtml() : ""}
+    <div class="mp-actions">
         ${onPlayAgain ? `<button class="big wide" id="mpPlayAgain">&#9660; Rematch &#9660;</button>` : ""}
         <button class="wide" id="mpDoneHome">Surface</button>
       </div>
     `, true);
+    if (LR.role) wireReactBar();
     if (isTv) wireFullscreenBtn($("lrFsBtn"));
     if (onPlayAgain && $("mpPlayAgain")) $("mpPlayAgain").onclick = onPlayAgain;
     $("mpDoneHome").onclick = exitToHome;
@@ -1995,12 +2085,14 @@ function showPodium(players, heading, onPlayAgain, opts){
         `).join("")}
       </div>
     </div>
+    ${canReact ? reactBarHtml() : ""}
     <div class="mp-actions">
       ${onPlayAgain ? `<button class="big wide" id="mpPlayAgain">&#9660; Play again &#9660;</button>` : ""}
       <button class="wide" id="mpDoneHome">Surface</button>
     </div>
   `, true);
 
+  if (LR.role) wireReactBar();
   if (isTv) wireFullscreenBtn($("lrFsBtn"));
   if (onPlayAgain && $("mpPlayAgain")) $("mpPlayAgain").onclick = onPlayAgain;
   $("mpDoneHome").onclick = exitToHome;
@@ -2379,6 +2471,8 @@ function handleHostMsg(conn, msg){
     checkHostRoundComplete();
   } else if (msg.type === "vote" && LR.phase === "vote" && msg.round === LR.roundIdx) {
     hostCastVote(conn.peer, msg.k);
+  } else if (msg.type === "react") {
+    hostReact(conn.peer, msg.k);
   } else if (msg.type === "switchTeam" && LR.phase === "lobby" && LR.settings.teamBattle) {
     const pl = LR.players.find(p => p.id === conn.peer);
     if (!pl) return;
@@ -2900,6 +2994,7 @@ function finishHostRound(){
             }).join("")}
           </div>
         </div>
+        ${hostPlays ? reactBarHtml() : ""}
         ${hostPlays && LR.partyState && !isFinal ? '<div class="panel" id="lrHostGadgetSlot"></div>' : ""}
         ${hostPlays && nextIsWagerRound ? '<div class="panel" id="lrHostWagerSlot"></div>' : ""}
         ${buildRevealExtrasHtml(p)}
@@ -2945,6 +3040,7 @@ function finishHostRound(){
   }
 
   if (isTv) wireFullscreenBtn($("lrFsBtn"));
+  wireReactBar();
   $("lrNextRound").onclick = hostAdvanceFromReveal;
 }
 
@@ -3162,6 +3258,8 @@ function handleClientMsg(msg){
     LR.phase = "reveal";
     LR.players = msg.standings || LR.players;
     renderClientReveal(msg);
+  } else if (msg.type === "react") {
+    if (reactOpen()) (Array.isArray(msg.r) ? msg.r : []).forEach(x => { if (Array.isArray(x) && x[0] !== LR.myId) showReaction(x[1], x[0]); });
   } else if (msg.type === "podium") {
     LR.phase = "podium";
     LR.players = msg.players || LR.players;
@@ -3411,6 +3509,7 @@ function renderClientReveal(msg){
         ? `<div class="mp-ctrl-bar"><button class="big" id="lrCtrlNext">${isFinal ? "&#9660; Show final podium on TV &#9660;" : "&#9660; Next prompt on TV &#9660;"}</button></div>`
         : '<div class="mp-msg" style="margin-top:10px;text-align:center">Waiting for next prompt...</div>'}
     </div>
+    ${reactBarHtml()}
     ${LR.settings && LR.settings.sabotageEnabled && !isFinal ? '<div class="panel" id="lrClientGadgetSlot"></div>' : ""}
     ${msg.nextIsWagerRound ? '<div class="panel" id="lrClientWagerSlot"></div>' : ""}
     <div class="panel">
@@ -3447,6 +3546,7 @@ function renderClientReveal(msg){
     });
   }
 
+  wireReactBar();
   if ($("lrCtrlNext")) $("lrCtrlNext").onclick = () => sendCtrl("next");
 }
 

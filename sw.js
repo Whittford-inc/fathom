@@ -1,5 +1,5 @@
 /* Fathom offline-capable network-first service worker */
-const CACHE_NAME = "fathom-pwa-v48";
+const CACHE_NAME = "fathom-pwa-v49";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
