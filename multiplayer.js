@@ -439,10 +439,6 @@ styleEl.textContent = `
 .mp-player-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mp-badge{font:700 10px var(--pixel);letter-spacing:.1em;padding:3px 6px;border:1px solid var(--rim);color:var(--rim);text-transform:uppercase;white-space:nowrap}
 .mp-badge.vote{border-color:var(--gold);color:var(--gold)}
-.mp-bet-line{font:500 15px/1.45 var(--mono);overflow-wrap:anywhere;padding:3px 0}
-.mp-bet-due{text-align:center;border-color:var(--gold)}
-.mp-bet-due .label{color:var(--gold)}
-.mp-bet-due .mp-bet-line{font-size:18px}
 .mp-ballot{display:flex;flex-direction:column;gap:10px}
 .mp-vote-card{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:56px;padding:12px 14px;text-align:left;font:600 17px/1.3 var(--mono);letter-spacing:0;text-transform:none;white-space:normal;overflow-wrap:anywhere;color:var(--ink);background:#040b1f;border:2px solid var(--rim)}
 .mp-vote-card em{flex:none;font:700 10px var(--pixel);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
@@ -589,92 +585,6 @@ function applyDuplicatePenalty(entries, enabled){
 }
 /* ---------- Voting (optional, 3+ players): 20% depth, 80% share of the votes ---------- */
 const VOTE_MIN = 3, VOTE_DEPTH = 0.2, VOTE_MS = 30000;
-/* ---------- Custom bets (optional): everyone locks in what they get if they win ---------- */
-const BET_MAX = 80, BET_HINT = "Loser does my dishes for a week";
-function betClean(s){ return String(s == null ? "" : s).trim().replace(/\s+/g, " ").slice(0, BET_MAX); }
-function betToggleHtml(prefix, st){
-  return `
-    <div class="mp-chaos-box">
-      <label class="mp-toggle">
-        <input type="checkbox" id="${prefix}Bets" ${st.betsEnabled ? "checked" : ""}>
-        <span><b>Custom bets</b> (everyone locks in what they want if they win)</span>
-      </label>
-    </div>`;
-}
-function wireBetToggle(prefix, st){
-  if ($(prefix + "Bets")) $(prefix + "Bets").onchange = e => { st.betsEnabled = !!e.target.checked; };
-}
-// The final screen: the winner's bet is due. A tie, or a winning team, collects every winner's bet.
-function betPayoutHtml(winners){
-  const due = winners.filter(w => w.bet);
-  if (!due.length) return "";
-  return `
-    <div class="panel mp-bet-due">
-      <div class="label">Time to pay up</div>
-      ${due.map(w => `<div class="mp-bet-line"><b style="color:${w.color}">${esc(w.name)}</b> wins: <span>${esc(w.bet)}</span></div>`).join("")}
-    </div>`;
-}
-function betListHtml(players){
-  return `
-    <div class="panel" id="mpBetList">
-      <div class="label" style="margin-bottom:8px">Bets on the table</div>
-      ${players.map(pl => `<div class="mp-bet-line"><b style="color:${pl.color}">${esc(pl.name)}</b> ${pl.bet ? "wants: <span>" + esc(pl.bet) + "</span>" : '<span style="color:var(--dim)">no bet yet</span>'}</div>`).join("")}
-    </div>`;
-}
-// Live Room entry box. The lobby redraws whenever someone joins, so a half-typed bet is kept and refocused.
-function betEntryHtml(){
-  return `
-    <div class="panel" id="mpBetEntry">
-      <label class="label" for="mpBetInput">If I win, I want...</label>
-      <div class="entry" style="margin-top:8px">
-        <input id="mpBetInput" type="text" maxlength="${BET_MAX}" placeholder="${BET_HINT}" autocomplete="off" style="flex:1;min-width:0;font:500 16px var(--mono);color:var(--ink);background:#040b1f;border:2px solid var(--rim);padding:12px">
-        <button type="button" id="mpBetLock">Lock in</button>
-      </div>
-    </div>`;
-}
-function wireBetEntry(current, send){
-  const inp = $("mpBetInput"), btn = $("mpBetLock");
-  if (!inp || !btn) return;
-  const d = LR.betDraft || (LR.betDraft = { text: null, focus: false });
-  const paint = () => { const same = !!current && betClean(inp.value) === current; btn.textContent = same ? "Locked in" : "Lock in"; btn.disabled = same; };
-  inp.value = d.text != null ? d.text : (current || "");
-  if (d.focus) { try { inp.focus({ preventScroll: true }); inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {} }
-  inp.oninput = () => { d.text = inp.value; paint(); };
-  inp.onfocus = () => { d.focus = true; };
-  inp.onblur = () => { if (inp.isConnected) d.focus = false; };
-  const go = () => { if (btn.disabled) return; const v = betClean(inp.value); d.text = null; d.focus = false; current = v; inp.value = v; paint(); sfx("join"); send(v); };
-  btn.onclick = go;
-  inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go(); } };
-  paint();
-}
-function hostSetBet(id, text){
-  const pl = LR.players.find(x => x.id === id);
-  if (!pl || LR.phase !== "lobby" || !LR.settings.betsEnabled) return;
-  pl.bet = betClean(text);
-  broadcast({ type: "lobby", players: publicPlayers(), settings: LR.settings, controllerId: controllerId() });
-  renderHostLobby();
-}
-function showPassBets(cfg){
-  enterMpView(`
-    <div class="panel">
-      <div class="mp-head"><h2>Place your bets</h2><button class="mp-back" id="mpBackHome">Surface</button></div>
-      <p class="mp-msg" style="margin:8px 0 0">What do you want if you win? Everyone sees every bet, so sort out any objections now.</p>
-    </div>
-    <div class="panel" style="display:flex;flex-direction:column;gap:12px">
-      ${cfg.players.map((pl, i) => `
-        <div class="mp-field">
-          <label class="label" for="ppBet${i}" style="color:${pl.color}">${esc(pl.name)}</label>
-          <input id="ppBet${i}" type="text" maxlength="${BET_MAX}" value="${esc(pl.bet || "")}" placeholder="${i ? "If I win, I want..." : BET_HINT}" autocomplete="off">
-        </div>`).join("")}
-      <button class="big" id="ppLockBets">&#9660; Lock in bets &#9660;</button>
-    </div>
-  `, false);
-  $("mpBackHome").onclick = exitToHome;
-  $("ppLockBets").onclick = () => {
-    cfg.players.forEach((pl, i) => { pl.bet = betClean($("ppBet" + i).value); });
-    startPassGame(Object.assign({}, cfg, { betsLocked: true }));
-  };
-}
 function voteToggleHtml(prefix, st, count){
   const off = typeof count === "number" && count < VOTE_MIN;
   return `
@@ -1124,7 +1034,7 @@ function surfaceFromMatch(){
       PP.phase = "podium";
       showPodium(PP.players, "Pass & play complete", () => {
         const fresh = PP.players.map(pl => Object.assign({}, pl, { pts: 0, bestAns: "", bestPts: 0 }));
-        startPassGame({ players: fresh, poolKey: PP.poolKey, rounds: PP.rounds, dupPenalty: PP.dupPenalty, voteEnabled: PP.voteEnabled, ownEnabled: PP.ownEnabled, betsEnabled: PP.betsEnabled });
+        startPassGame({ players: fresh, poolKey: PP.poolKey, rounds: PP.rounds, dupPenalty: PP.dupPenalty, voteEnabled: PP.voteEnabled, ownEnabled: PP.ownEnabled });
       });
       return;
     }
@@ -1374,7 +1284,6 @@ function openPassSetup(opts){
         </div>
         ${ownToggleHtml("pp", st)}
         ${voteToggleHtml("pp", st, count)}
-        ${betToggleHtml("pp", st)}
         ${mpChaosTogglesHtml("pp", st, rounds)}
         <button class="big" id="ppStart">&#9660; Start pass &amp; play &#9660;</button>
       </div>
@@ -1402,7 +1311,6 @@ function openPassSetup(opts){
     });
     wireMpChaosToggles("pp", st, () => rounds, renderSetup);
     wireVoteToggle("pp", st);
-    wireBetToggle("pp", st);
     wireOwnToggle("pp", st);
     $("ppStart").onclick = () => {
       const players = Array.from({length: count}, (_, i) => ({
@@ -1427,7 +1335,6 @@ function openPassSetup(opts){
         bossEnabled: !!st.bossEnabled,
         voteEnabled: !!st.voteEnabled && count >= VOTE_MIN,
         ownEnabled: !!st.ownEnabled,
-        betsEnabled: !!st.betsEnabled,
         customPrompts: poolKey === "custom" && activeCustomPack ? activeCustomPack.prompts : null,
       });
     };
@@ -1515,7 +1422,6 @@ function syncSubs(players, activeId, forceTeamBattle){
 }
 
 function startPassGame(cfg){
-  if (cfg.betsEnabled && !cfg.betsLocked) { showPassBets(cfg); return; }
   if (LR) LR.phase = "idle";
   const customPrompts = cfg.customPrompts || (cfg.poolKey === "custom" && activeCustomPack ? activeCustomPack.prompts : null);
   const order = mpBuildOrderFor(cfg.poolKey, cfg.rounds, customPrompts);
@@ -1539,7 +1445,6 @@ function startPassGame(cfg){
     bossEnabled: cfg.bossEnabled !== false,
     voteEnabled: !!cfg.voteEnabled && cfg.players.length >= VOTE_MIN,
     ownEnabled: !!cfg.ownEnabled,
-    betsEnabled: !!cfg.betsEnabled,
     customPrompts,
     partyState,
     wagerState,
@@ -1961,7 +1866,6 @@ function showPassReveal(){
           bossEnabled: PP.bossEnabled,
           voteEnabled: PP.voteEnabled,
           ownEnabled: PP.ownEnabled,
-          betsEnabled: PP.betsEnabled,
           customPrompts: PP.customPrompts,
         });
       });
@@ -2015,7 +1919,6 @@ function showPodium(players, heading, onPlayAgain, opts){
         <div class="label" style="margin-top:6px">Deepest team avg: ${F.fm(Math.max(redAvg, blueAvg))} · ${F.zoneAt(Math.max(redAvg, blueAvg))}</div>
         ${mvp ? `<div class="mp-msg" style="margin-top:8px;color:var(--gold)">MVP Diver: <b>${esc(mvp.name)}</b> ${teamBadgeHtml(mvp.team)} (${F.fm(mvp.pts * 10)})</div>` : ""}
       </div>
-      ${betPayoutHtml(winHeadline.startsWith("RED") ? ts.red.members : winHeadline.startsWith("BLUE") ? ts.blue.members : players)}
       ${teamScoreboardHtml(players)}
       <div class="panel">
         <div class="label" style="margin-bottom:8px">Full roster &amp; contributions</div>
@@ -2062,7 +1965,6 @@ function showPodium(players, heading, onPlayAgain, opts){
       <h2 style="font:700 clamp(24px,5vw,42px)/1.15 var(--pixel);color:var(--gold);margin-top:8px">${esc(winHeadline)}</h2>
       <div class="label" style="margin-top:6px">Deepest depth: ${F.fm(topDepth)} · ${F.zoneAt(topDepth)}</div>
     </div>
-    ${ranked.length > 1 ? betPayoutHtml(winners) : ""}
     <div class="mp-podium">
       ${ranked.slice(0, 3).map((pl, i) => `
         <div class="mp-pod-card ${i === 0 ? "first" : ""}">
@@ -2181,7 +2083,6 @@ function openLiveMenu(prefillCode, tvDirect, preferredBroker, opts){
           </div>
           ${ownToggleHtml("lr", st)}
           ${voteToggleHtml("lr", st)}
-          ${betToggleHtml("lr", st)}
           ${mpChaosTogglesHtml("lr", st, rounds)}
           <button class="big" id="lrCreateBtn" ${busy ? "disabled" : ""}>${busy ? "Opening room..." : "&#9660; Open TV room &#9660;"}</button>
         </div>
@@ -2228,7 +2129,6 @@ function openLiveMenu(prefillCode, tvDirect, preferredBroker, opts){
       });
       wireMpChaosToggles("lr", st, () => rounds, renderMenu);
       wireVoteToggle("lr", st);
-      wireBetToggle("lr", st);
       wireOwnToggle("lr", st);
       $("lrCreateBtn").onclick = async () => {
         busy = true; errMsg = ""; renderMenu();
@@ -2248,7 +2148,6 @@ function openLiveMenu(prefillCode, tvDirect, preferredBroker, opts){
             bossEnabled: !!st.bossEnabled,
             voteEnabled: !!st.voteEnabled,
             ownEnabled: !!st.ownEnabled,
-            betsEnabled: !!st.betsEnabled,
             customPackEncoded: poolKey === "custom" && activeCustomPack ? activeCustomPack.encoded : null,
             customPackTitle: poolKey === "custom" && activeCustomPack ? activeCustomPack.title : null,
             teamBattle,
@@ -2397,7 +2296,7 @@ function publicPlayers(){
   const cid = controllerId();
   return LR.players.map(p => ({
     id: p.id, name: p.name, color: p.color, team: p.team || null, pts: p.pts,
-    bestAns: p.bestAns, bestPts: p.bestPts, locked: !!p.locked, bet: p.bet || "",
+    bestAns: p.bestAns, bestPts: p.bestPts, locked: !!p.locked,
     isController: p.id === cid,
   }));
 }
@@ -2478,8 +2377,6 @@ function handleHostMsg(conn, msg){
     broadcast({ type: "status", lockedIds: [...LR.submissions.keys()] });
     updateHostRoundStatus();
     checkHostRoundComplete();
-  } else if (msg.type === "bet") {
-    hostSetBet(conn.peer, msg.text);
   } else if (msg.type === "vote" && LR.phase === "vote" && msg.round === LR.roundIdx) {
     hostCastVote(conn.peer, msg.k);
   } else if (msg.type === "switchTeam" && LR.phase === "lobby" && LR.settings.teamBattle) {
@@ -2527,12 +2424,10 @@ function renderHostLobby(){
         </div>
       </div>
       <div class="mp-msg" style="margin-top:6px">
-        ${esc(mpPoolLabel(s.poolKey))} · ${mpRoundsText(s.rounds)}${s.teamBattle ? " · Team Battle (Red vs Blue)" : ""}${s.dupPenalty ? " · Duplicate penalty ON" : ""}${s.voteEnabled ? " · Voting ON (3+ divers)" : ""}${s.betsEnabled ? " · Custom bets ON" : ""} · ${isTv ? "Solo TV + phone or up to 8 players" : "Host playing"}
+        ${esc(mpPoolLabel(s.poolKey))} · ${mpRoundsText(s.rounds)}${s.teamBattle ? " · Team Battle (Red vs Blue)" : ""}${s.dupPenalty ? " · Duplicate penalty ON" : ""}${s.voteEnabled ? " · Voting ON (3+ divers)" : ""} · ${isTv ? "Solo TV + phone or up to 8 players" : "Host playing"}
       </div>
     </div>
     ${s.teamBattle ? teamScoreboardHtml(LR.players) : ""}
-    ${s.betsEnabled && !isTv ? betEntryHtml() : ""}
-    ${s.betsEnabled && LR.players.length ? betListHtml(LR.players) : ""}
     <div class="tv-layout">
       <div class="panel mp-code-box">
         <div class="label">Scan on your phone or enter code</div>
@@ -2572,7 +2467,6 @@ function renderHostLobby(){
   $("lrCopyLink").onclick = () => copyText(joinUrl, $("lrCopyLink"), "Join link copied!");
   $("lrClose").onclick = surfaceFromMatch;
   $("lrStartDive").onclick = hostStartNewDive;
-  if (s.betsEnabled && !isTv) wireBetEntry((LR.players.find(x => x.id === "host") || {}).bet, v => hostSetBet("host", v));
   if (s.teamBattle) {
     document.querySelectorAll("button[data-switch]").forEach(btn => {
       btn.onclick = () => {
@@ -3292,7 +3186,6 @@ function renderClientLobby(){
       <div class="mp-msg" style="margin-top:6px">${ctrl ? "You have TV remote controls! Start the dive when everyone is in." : "Waiting for the dive to start on TV..."}</div>
       ${ctrl ? '<div class="mp-ctrl-bar"><button class="big" id="lrCtrlStart">&#9660; Start dive on TV &#9660;</button></div>' : ""}
     </div>
-    ${LR.settings && LR.settings.betsEnabled ? betEntryHtml() + betListHtml(LR.players) : ""}
     ${isTeamBattle() ? teamScoreboardHtml(LR.players) : ""}
     <div class="panel">
       <div class="label" style="margin-bottom:8px">Divers in room (${LR.players.length})</div>
@@ -3310,7 +3203,6 @@ function renderClientLobby(){
     </div>
   `, false);
   $("lrLeave").onclick = exitToHome;
-  if (LR.settings && LR.settings.betsEnabled) wireBetEntry(me && me.bet, v => { try { LR.hostConn.send({ type: "bet", text: v }); } catch (e) {} });
   if ($("lrCtrlStart")) $("lrCtrlStart").onclick = () => sendCtrl("start");
   if ($("lrClientSwitchTeam")) $("lrClientSwitchTeam").onclick = () => { try { LR.hostConn.send({ type: "switchTeam" }); } catch (e) {} };
 }
