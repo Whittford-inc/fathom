@@ -13,202 +13,13 @@ const POOLS = {
   ent:     { label: "ENT",     get: () => F.ENTP },
   cyber:   { label: "Cyber & Tech", get: () => F.CYBER },
   christmas: { label: "Christmas", get: () => F.XMAS || [] },
-  afterdark: { label: "After Dark (18+)", get: () => F.AFTERDARK || [] },
 };
 
-/* ---------- Hidden After Dark (18+) unlock, Multiplayer only ---------- */
-const AD_KEY = "fathom-after-dark";
-let mpAdPool = null; // pool key of the multiplayer match currently on screen (for After Dark theming)
-function adUnlocked(){
-  try { return localStorage.getItem(AD_KEY) === "1"; } catch (e) { return false; }
+// What happens when the player hits Send on something that isn't on the list.
+function mpRejected(typed){
+  $("mpFeedback").textContent = "\u201c" + String(typed).trim() + "\u201d isn't on the list. Try another.";
+  $("mpAnswer").value = "";
 }
-function adSetUnlocked(on){
-  try { if (on) localStorage.setItem(AD_KEY, "1"); else localStorage.removeItem(AD_KEY); } catch (e) {}
-}
-function adThemeApi(){ return typeof window !== "undefined" ? window.FathomAfterDarkTheme : null; }
-function adAudioApi(){ return typeof window !== "undefined" ? window.FathomAfterDarkAudio : null; }
-function adSetTheme(on){
-  on = !!on;
-  const T = adThemeApi(), A = adAudioApi(), party = P();
-  try { if (T) { if (!!T.active !== on) T.setActive(on); if (!on && T.clearEffects) T.clearEffects(); } } catch (e) {}
-  try { if (A) { if (on) { if (!A.wanted && A.startMusic) A.startMusic(); } else if (A.stopMusic) A.stopMusic(); } } catch (e) {}
-  try { if (party && party.setAfterDark) party.setAfterDark(on); } catch (e) {}
-  try { if (document.body) document.body.classList.toggle("after-dark-mode", on); } catch (e) {}
-}
-/* Own answers (After Dark, optional): a line that isn't on the list still counts, for 100m. If the match has
-   voting and everyone picks it, it is worth the full 1,000m. Open-ended prompts take it straight away; on
-   prompts with real answers, or for a single odd word, the player sends it a second time to confirm. */
-const OWN_PTS = 10, OWN_MAX_PTS = 100, OWN_KEY = "fathom-own-answers";
-let adOpenSet = null, ownAsked = "";
-function ownSaved(){ try { return localStorage.getItem(OWN_KEY) !== "0"; } catch (e) { return true; } }
-function ownOn(p){
-  const on = PP ? PP.ownEnabled : (LR && LR.settings && LR.settings.ownEnabled);
-  return !!on && !!p && p.cat === "afterdark";
-}
-function ownAnswer(p, typed){
-  const text = String(typed || "").trim().replace(/\s+/g, " ").slice(0, 60);
-  return ownOn(p) && /[a-z0-9]/i.test(text) ? { name: text[0].toUpperCase() + text.slice(1), pts: OWN_PTS, own: true } : null;
-}
-function mpMatch(p, typed){
-  const hit = F.match(p, typed);
-  if (hit || !ownOn(p)) return hit;
-  if (!adOpenSet) {
-    const open = new Set(window.AFTER_DARK_OPEN || []);
-    adOpenSet = new Set(F.PROMPTS.filter(x => x.cat === "afterdark").filter((_, k) => open.has(k)).map(x => x.q));
-  }
-  if (!adOpenSet.has(p.q)) return null;
-  const words = String(typed || "").toLowerCase().replace(/['\u2019]/g, "").match(/[a-z]+/g) || [];
-  const real = words.filter(w => (w === "i" || w === "a" || w.length > 1) && /[aeiouy]/.test(w) && !/[^aeiouy]{5}/.test(w) && !/(.)\1\1/.test(w));
-  if (words.length < 2 || real.length < 2 || real.length < words.length * .7 || real.join("").length < 5) return null;
-  return ownAnswer(p, typed);
-}
-// What happens when the player hits Send: a listed answer, an own answer, or null (ask again).
-function mpSubmit(p, typed){
-  const hit = mpMatch(p, typed);
-  if (hit) { ownAsked = ""; return hit; }
-  const own = ownAnswer(p, typed);
-  if (!own) return null;
-  const key = p.q + "|" + own.name.toLowerCase();
-  if (ownAsked === key) { ownAsked = ""; return own; }
-  ownAsked = key;
-  return null;
-}
-function mpRejected(p, typed){
-  const own = !!ownAnswer(p, typed);
-  $("mpFeedback").textContent = own
-    ? "Not on the list. Hit Send again to play it as your own answer (100m)."
-    : "\u201c" + String(typed).trim() + "\u201d isn't on the list. Try another.";
-  if (!own) $("mpAnswer").value = "";
-  else { try { $("mpAnswer").select(); } catch (e) {} } // typing replaces it, Send plays it
-}
-function ownToggleHtml(prefix, st){
-  if (!mpPoolKeys().includes("afterdark")) return "";
-  return `
-    <div class="mp-chaos-box">
-      <label class="mp-toggle">
-        <input type="checkbox" id="${prefix}Own" ${st.ownEnabled ? "checked" : ""}>
-        <span><b>Write your own answers</b> (After Dark: anything goes for 100m, or 1,000m if everyone votes for it)</span>
-      </label>
-    </div>`;
-}
-function wireOwnToggle(prefix, st){
-  if ($(prefix + "Own")) $(prefix + "Own").onchange = e => {
-    st.ownEnabled = !!e.target.checked;
-    try { localStorage.setItem(OWN_KEY, st.ownEnabled ? "1" : "0"); } catch (x) {}
-  };
-}
-function mpAfterDarkOn(){
-  return mpAdPool === "afterdark";
-}
-function mpSyncAfterDark(){
-  const on = mpAfterDarkOn();
-  adSetTheme(on);
-  try {
-    const ps = (PP && PP.partyState) || (LR && LR.partyState) || null;
-    if (ps) ps.afterDark = on;
-  } catch (e) {}
-  return on;
-}
-function adRenderHideBtn(){
-  const pane = $("mpPlayPane");
-  if (!pane) return;
-  let btn = $("adHideBtn");
-  if (!adUnlocked()) { if (btn && btn.parentNode) btn.parentNode.removeChild(btn); return; }
-  if (!btn) {
-    btn = document.createElement("button");
-    btn.type = "button";
-    btn.id = "adHideBtn";
-    btn.className = "ad-hide-btn";
-    btn.textContent = "Hide After Dark";
-    btn.onclick = () => {
-      adSetUnlocked(false);
-      adRenderHideBtn();
-      adRefreshSetupPills();
-    };
-    pane.appendChild(btn);
-  }
-}
-function adRefreshSetupPills(){
-  try {
-    const act = $("ppPools") ? $("ppPools").querySelector("button.active") : null;
-    if ($("ppPools")) openPassSetup({ poolKey: act ? act.getAttribute("data-pool") : undefined });
-  } catch (e) {}
-}
-function adCloseModal(){
-  const m = $("adModal");
-  if (m && m.parentNode) m.parentNode.removeChild(m);
-}
-function adShowModal(){
-  adCloseModal();
-  const unlocked = adUnlocked();
-  const wrap = document.createElement("div");
-  wrap.id = "adModal";
-  wrap.className = "ad-modal-backdrop";
-  wrap.setAttribute("role", "dialog");
-  wrap.setAttribute("aria-modal", "true");
-  wrap.setAttribute("aria-labelledby", "adModalTitle");
-  wrap.innerHTML = unlocked ? `
-    <div class="ad-modal">
-      <div class="ad-modal-title" id="adModalTitle">After Dark is unlocked</div>
-      <p>After Dark (18+) is available as a deck in Pass &amp; play and Live Room / TV Mode.</p>
-      <div class="ad-modal-actions">
-        <button type="button" class="ad-btn-main" id="adModalHide">Hide After Dark</button>
-        <button type="button" class="mp-back" id="adModalCancel">Cancel</button>
-      </div>
-    </div>` : `
-    <div class="ad-modal">
-      <div class="ad-modal-title" id="adModalTitle">After Dark (18+)</div>
-      <p>Confirm you are 18+ to unlock After Dark. This adults-only pack has crude, raunchy party humor.</p>
-      <div class="ad-modal-actions">
-        <button type="button" class="ad-btn-main" id="adModalUnlock">Unlock After Dark</button>
-        <button type="button" class="mp-back" id="adModalCancel">Cancel</button>
-      </div>
-    </div>`;
-  document.body.appendChild(wrap);
-  wrap.addEventListener("click", e => { if (e.target === wrap) adCloseModal(); });
-  const cancel = $("adModalCancel");
-  if (cancel) cancel.onclick = adCloseModal;
-  const unlock = $("adModalUnlock");
-  if (unlock) unlock.onclick = () => { adSetUnlocked(true); adCloseModal(); adRenderHideBtn(); adRefreshSetupPills(); };
-  const hide = $("adModalHide");
-  if (hide) hide.onclick = () => { adSetUnlocked(false); adCloseModal(); adRenderHideBtn(); adRefreshSetupPills(); };
-  try { (unlock || hide || cancel).focus({ preventScroll: true }); } catch (e) {}
-}
-(function adInitSecret(){
-  const st = document.createElement("style");
-  st.id = "adUnlockStyles";
-  st.textContent = `
-.ad-modal-backdrop{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(4,2,10,.78);padding:16px}
-.ad-modal{width:100%;max-width:380px;border:3px solid #ff3fb4;background:linear-gradient(180deg,#2a0620,#12030f);color:#ffe6f7;padding:18px 16px;box-shadow:0 0 24px rgba(255,63,180,.6);font-family:var(--mono,monospace)}
-.ad-modal-title{font:700 18px var(--pixel,monospace);color:#ff7ad9;text-shadow:0 0 10px #ff3fb4;margin-bottom:8px}
-.ad-modal p{font-size:14px;line-height:1.45;margin:0 0 14px}
-.ad-modal-actions{display:flex;gap:8px;flex-wrap:wrap}
-.ad-modal-actions button{flex:1;min-width:120px}
-.ad-btn-main{font:700 13px var(--pixel,monospace);padding:10px 12px;border:2px solid #ff3fb4;background:#ff3fb4;color:#1a0212;cursor:pointer}
-.ad-hide-btn{display:block;margin:12px 0 0 auto;font:500 11px var(--mono,monospace);padding:4px 8px;border:1px solid rgba(255,122,217,.45);background:transparent;color:rgba(255,182,230,.8);cursor:pointer}
-#homePaneMulti .mp-subtab{user-select:none;-webkit-user-select:none}
-`;
-  (document.head || document.documentElement).appendChild(st);
-  // Secret unlock: alternate taps between the Play and ? TV Mode Help sub-tabs,
-  // 5 alternating taps with the 1st and 5th less than 3 seconds apart.
-  // Tapping the same sub-tab twice in a row restarts the sequence from that tap.
-  let seq = []; // [{ id, t }]
-  function subTap(id){
-    const now = Date.now();
-    if (seq.length && now - seq[0].t >= 3000) seq = [];
-    if (seq.length && seq[seq.length - 1].id === id) seq = [];
-    seq.push({ id: id, t: now });
-    if (seq.length >= 5) {
-      const span = now - seq[0].t;
-      seq = [];
-      if (span < 3000) adShowModal();
-    }
-  }
-  const subPlay = $("mpSubPlay"), subHelp = $("mpSubHelp");
-  if (subPlay) subPlay.addEventListener("click", () => subTap("play"));
-  if (subHelp) subHelp.addEventListener("click", () => subTap("help"));
-  adRenderHideBtn();
-})();
 
 /* ---------- Party Chaos, Endless Boss Rounds, & Custom Pack helpers ---------- */
 let activeCustomPack = null; // { title, pack, prompts, encoded }
@@ -225,7 +36,7 @@ function mpClearAutocompleteLock(){
 }
 
 function mpPoolKeys(){
-  const ks = Object.keys(POOLS).filter(k => k !== "afterdark" || adUnlocked());
+  const ks = Object.keys(POOLS);
   if (activeCustomPack && activeCustomPack.prompts && activeCustomPack.prompts.length) ks.push("custom");
   return ks;
 }
@@ -265,10 +76,10 @@ function mpCheckBoss(rounds, roundIdx, bossEnabled){
   if (typeof F.isBossEnabled === "function" && !F.isBossEnabled() && bossEnabled === undefined) return null;
   const boss = B();
   if (!boss || !boss.isBossRound("endless", roundIdx + 1)) return null;
-  return boss.getBossConfig(roundIdx + 1, { afterDark: mpAfterDarkOn() });
+  return boss.getBossConfig(roundIdx + 1);
 }
 function mpDefaultChaos(){
-  return { chaosEnabled: true, sabotageEnabled: true, clashEnabled: true, wagerEnabled: true, bossEnabled: true, ownEnabled: ownSaved() };
+  return { chaosEnabled: true, sabotageEnabled: true, clashEnabled: true, wagerEnabled: true, bossEnabled: true };
 }
 function mpCustomBannerHtml(prefix){
   if (!activeCustomPack || !activeCustomPack.prompts || !activeCustomPack.prompts.length) return "";
@@ -357,24 +168,11 @@ function wireMpChaosToggles(prefix, st, getRounds, onRerender){
 let mpXmasPool = null; // pool key of the multiplayer game currently on screen
 function xmasMpTheme(poolKey){
   mpXmasPool = poolKey || null;
-  mpAdPool = poolKey || null;
-  mpSyncAfterDark();
   const on = poolKey === "christmas";
   try { if (typeof F.xmasThemeOn === "function") F.xmasThemeOn(on); } catch (e) {}
   try { if (on && typeof F.xmasMusic === "function") F.xmasMusic(true); } catch (e) {}
 }
 function xmasMpReveal(poolKey, entries){
-  if (poolKey === "afterdark") {
-    try {
-      const T = adThemeApi(), A = adAudioApi();
-      if (T && T.active) {
-        const anyCorrect = (entries || []).some(e => e && e.pts > 0);
-        if (anyCorrect) { if (T.spawnPartyBurst) T.spawnPartyBurst(); if (A && A.playPartyBurst) A.playPartyBurst(); }
-        else { if (T.spawnHangover) T.spawnHangover(); if (A && A.playHangover) A.playHangover(); }
-      }
-    } catch (e) {}
-    return;
-  }
   if (poolKey !== "christmas") return;
   try {
     const anyCorrect = (entries || []).some(e => e && e.pts > 0);
@@ -383,8 +181,6 @@ function xmasMpReveal(poolKey, entries){
   } catch (e) {}
 }
 function xmasMpFinale(poolKey){
-  mpAdPool = null;
-  adSetTheme(false);
   if (poolKey !== "christmas") return;
   try {
     if (typeof F.xmasMusic === "function") F.xmasMusic(false);
@@ -608,8 +404,7 @@ const REACTIONS = {
 const REACT_GAP = 500, REACT_BATCH = 350, REACT_MAX_POPS = 24;
 function reactPool(){ return (LR.settings && LR.settings.poolKey) || "general"; }
 function reactSet(){
-  const T = reactPool() === "afterdark" ? window.FathomAfterDarkReactions : null;
-  return T || REACTIONS[reactPool()] || REACTIONS.general;
+  return REACTIONS[reactPool()] || REACTIONS.general;
 }
 function reactOpen(){ return LR.phase === "reveal" || LR.phase === "podium"; }
 function reactBarHtml(){
@@ -717,18 +512,13 @@ function applyVotes(entries, cards, votes, players){
     const share = cards.length === 1 ? 1 : of ? got / of : 0;
     if (typeof e.origPts !== "number") e.origPts = e.pts;
     e.votes = got; e.voteOf = of; e.voteDepth = e.pts;
-    if (e.own) { // own answers: all or nothing. Every vote (at least 2) makes it 1,000m
-      if (cards.length > 1 && of >= 2 && got === of) { e.pts = OWN_MAX_PTS; e.unanimous = true; }
-      return;
-    }
     e.pts = Math.round(e.pts * VOTE_DEPTH + 100 * share * (1 - VOTE_DEPTH));
   });
   return entries;
 }
 function voteBadgeHtml(e){
-  const own = e.own ? '<span class="mp-badge">OWN ANSWER</span> ' : "";
-  if (typeof e.votes !== "number") return own;
-  return own + (e.unanimous ? '<span class="mp-badge done">UNANIMOUS!</span> ' : "") + `<span class="mp-badge vote">${e.voteOf ? e.votes + " OF " + e.voteOf + " VOTES" : "ONLY ANSWER"}</span>`;
+  if (typeof e.votes !== "number") return "";
+  return `<span class="mp-badge vote">${e.voteOf ? e.votes + " OF " + e.voteOf + " VOTES" : "ONLY ANSWER"}</span>`;
 }
 function voteListHtml(cards, blocked){
   return `<div class="mp-ballot">${cards.map((c, i) => `
@@ -1080,8 +870,6 @@ function cleanupLiveRoom(){
 
 function exitToHome(){
   PP = null;
-  mpAdPool = null;
-  adSetTheme(false);
   mpClearAutocompleteLock();
   try { if (P()) P().setActiveState(null); } catch (e) {}
   cleanupLiveRoom();
@@ -1121,7 +909,7 @@ function surfaceFromMatch(){
       PP.phase = "podium";
       showPodium(PP.players, "Pass & play complete", () => {
         const fresh = PP.players.map(pl => Object.assign({}, pl, { pts: 0, bestAns: "", bestPts: 0 }));
-        startPassGame({ players: fresh, poolKey: PP.poolKey, rounds: PP.rounds, dupPenalty: PP.dupPenalty, voteEnabled: PP.voteEnabled, ownEnabled: PP.ownEnabled });
+        startPassGame({ players: fresh, poolKey: PP.poolKey, rounds: PP.rounds, dupPenalty: PP.dupPenalty, voteEnabled: PP.voteEnabled });
       });
       return;
     }
@@ -1139,8 +927,6 @@ function surfaceFromMatch(){
 
 F.onGoHome = () => {
   clearMpTimers();
-  mpAdPool = null;
-  adSetTheme(false);
   mpClearAutocompleteLock();
   try { if (P()) P().setActiveState(null); } catch (e) {}
   document.body.classList.remove("tv-mode");
@@ -1159,7 +945,7 @@ function makeChallengeUrl(poolKey, seed, name, depthMeters){
 
 function parseChallengeToken(tok){
   const d = b64uDecode(tok);
-  if (!d || typeof d.s !== "number" || !POOLS[d.p] || d.p === "afterdark") return null;
+  if (!d || typeof d.s !== "number" || !POOLS[d.p]) return null;
   return {
     seed: d.s >>> 0,
     pool: d.p,
@@ -1189,7 +975,7 @@ function openChallengeSetup(){
       <div class="mp-field">
         <span class="label">Question pool</span>
         <div class="mp-pills" id="chalPools">
-          ${Object.keys(POOLS).filter(k => k !== "afterdark").map(k => `<button type="button" data-pool="${k}" class="${k === poolKey ? "active" : ""}">${esc(POOLS[k].label)}</button>`).join("")}
+          ${Object.keys(POOLS).map(k => `<button type="button" data-pool="${k}" class="${k === poolKey ? "active" : ""}">${esc(POOLS[k].label)}</button>`).join("")}
         </div>
       </div>
       <div class="mp-actions">
@@ -1369,7 +1155,6 @@ function openPassSetup(opts){
             ${mpPillsHtml(rounds)}
           </div>
         </div>
-        ${ownToggleHtml("pp", st)}
         ${voteToggleHtml("pp", st, count)}
         ${mpChaosTogglesHtml("pp", st, rounds)}
         <button class="big" id="ppStart">&#9660; Start pass &amp; play &#9660;</button>
@@ -1398,7 +1183,6 @@ function openPassSetup(opts){
     });
     wireMpChaosToggles("pp", st, () => rounds, renderSetup);
     wireVoteToggle("pp", st);
-    wireOwnToggle("pp", st);
     $("ppStart").onclick = () => {
       const players = Array.from({length: count}, (_, i) => ({
         id: "p" + i,
@@ -1421,7 +1205,6 @@ function openPassSetup(opts){
         wagerEnabled: !!(st.chaosEnabled && st.wagerEnabled && !mpIsEndless(effectiveRounds)),
         bossEnabled: !!st.bossEnabled,
         voteEnabled: !!st.voteEnabled && count >= VOTE_MIN,
-        ownEnabled: !!st.ownEnabled,
         customPrompts: poolKey === "custom" && activeCustomPack ? activeCustomPack.prompts : null,
       });
     };
@@ -1516,7 +1299,6 @@ function startPassGame(cfg){
   const sabotageOn = !!cfg.sabotageEnabled && !!party;
   const wagerOn = !!cfg.wagerEnabled && !mpIsEndless(cfg.rounds) && !!party;
   const partyState = sabotageOn ? party.initState(cfg.players, { startGadget: "random" }) : null;
-  if (partyState) partyState.afterDark = cfg.poolKey === "afterdark";
   const wagerState = wagerOn ? party.initWagers({ wagerEnabled: true, rounds: cfg.rounds }) : null;
   if (party) party.setActiveState(partyState);
   PP = {
@@ -1531,7 +1313,6 @@ function startPassGame(cfg){
     wagerEnabled: wagerOn,
     bossEnabled: cfg.bossEnabled !== false,
     voteEnabled: !!cfg.voteEnabled && cfg.players.length >= VOTE_MIN,
-    ownEnabled: !!cfg.ownEnabled,
     customPrompts,
     partyState,
     wagerState,
@@ -1618,7 +1399,7 @@ function startPassTurn(){
   let stunLocked = false;
   if (eff && eff.inked && party) {
     try { if (window.FathomAutocomplete && window.FathomAutocomplete.setDisabled) window.FathomAutocomplete.setDisabled(true); } catch (e) {}
-    inkHandle = party.renderInkOverlay($("mpPlayPanel"), { taps: 3, autoMs: 5000, afterDark: mpAfterDarkOn(), onClear: () => mpClearAutocompleteLock() });
+    inkHandle = party.renderInkOverlay($("mpPlayPanel"), { taps: 3, autoMs: 5000, onClear: () => mpClearAutocompleteLock() });
   }
 
   let phase = "preview";
@@ -1638,7 +1419,6 @@ function startPassTurn(){
       name: pl.name,
       color: pl.color,
       answerName: ans ? ans.name : "",
-      own: !!(ans && ans.own),
       pop: ans && typeof ans.pop === "number" ? ans.pop : null,
       typed: (typed || "").trim(),
       pts: ans ? ans.pts : 0,
@@ -1652,9 +1432,9 @@ function startPassTurn(){
     if (phase !== "answer" || done || stunLocked) return;
     const v = $("mpAnswer").value;
     if (!v.trim()) return;
-    const a = mpSubmit(p, v);
+    const a = F.match(p, v);
     if (a) { lockAnswer(a, v); return; }
-    mpRejected(p, v);
+    mpRejected(v);
     sfx("wrong");
     $("mpAnswer").classList.remove("shake");
     void $("mpAnswer").offsetWidth;
@@ -1706,7 +1486,7 @@ function startPassTurn(){
       $("mpBar").classList.toggle("low", left < 6000);
       if (left <= 0) {
         const v = $("mpAnswer").value;
-        lockAnswer(v.trim() ? mpMatch(p, v) : null, v);
+        lockAnswer(v.trim() ? F.match(p, v) : null, v);
         return;
       }
     }
@@ -1932,7 +1712,7 @@ function showPassReveal(){
       const rivals = PP.players.filter(x => x.id !== pl.id).map(x => ({ id: x.id, name: x.name, team: x.team || null }));
       party.renderGadgetPicker(slot, pSt ? pSt.held : [], rivals, (gadgetId, targetId) => {
         party.useGadget(PP.partyState, pl.id, targetId, gadgetId);
-      }, { afterDark: mpAfterDarkOn() });
+      });
     });
   }
 
@@ -1952,7 +1732,6 @@ function showPassReveal(){
           wagerEnabled: PP.wagerEnabled,
           bossEnabled: PP.bossEnabled,
           voteEnabled: PP.voteEnabled,
-          ownEnabled: PP.ownEnabled,
           customPrompts: PP.customPrompts,
         });
       });
@@ -2173,7 +1952,6 @@ function openLiveMenu(prefillCode, tvDirect, preferredBroker, opts){
               ${mpPillsHtml(rounds)}
             </div>
           </div>
-          ${ownToggleHtml("lr", st)}
           ${voteToggleHtml("lr", st)}
           ${mpChaosTogglesHtml("lr", st, rounds)}
           <button class="big" id="lrCreateBtn" ${busy ? "disabled" : ""}>${busy ? "Opening room..." : "&#9660; Open TV room &#9660;"}</button>
@@ -2221,7 +1999,6 @@ function openLiveMenu(prefillCode, tvDirect, preferredBroker, opts){
       });
       wireMpChaosToggles("lr", st, () => rounds, renderMenu);
       wireVoteToggle("lr", st);
-      wireOwnToggle("lr", st);
       $("lrCreateBtn").onclick = async () => {
         busy = true; errMsg = ""; renderMenu();
         if (displayMode === "play") saveName(hostName);
@@ -2239,7 +2016,6 @@ function openLiveMenu(prefillCode, tvDirect, preferredBroker, opts){
             wagerEnabled: !!(st.chaosEnabled && st.wagerEnabled && !mpIsEndless(effectiveRounds)),
             bossEnabled: !!st.bossEnabled,
             voteEnabled: !!st.voteEnabled,
-            ownEnabled: !!st.ownEnabled,
             customPackEncoded: poolKey === "custom" && activeCustomPack ? activeCustomPack.encoded : null,
             customPackTitle: poolKey === "custom" && activeCustomPack ? activeCustomPack.title : null,
             teamBattle,
@@ -2404,7 +2180,6 @@ function hostStartNewDive(){
   LR.players.forEach(p => { p.pts = 0; p.bestAns = ""; p.bestPts = 0; p.locked = false; });
   const party = P();
   LR.partyState = (LR.settings.sabotageEnabled && party) ? party.initState(LR.players, { startGadget: "random" }) : null;
-  if (LR.partyState) LR.partyState.afterDark = LR.settings.poolKey === "afterdark";
   LR.wagerState = (LR.settings.wagerEnabled && !mpIsEndless(LR.settings.rounds) && party) ? party.initWagers({ wagerEnabled: true, rounds: LR.settings.rounds }) : null;
   LR.lastSabotageLog = [];
   LR.curBoss = null;
@@ -2454,13 +2229,12 @@ function handleHostMsg(conn, msg){
     const pl = LR.players.find(p => p.id === conn.peer);
     if (!pl || LR.submissions.has(pl.id)) return;
     const p = mpGetPrompt(LR.settings.poolKey, LR.order[LR.roundIdx], LR.customPrompts);
-    const ans = msg.typed ? mpMatch(p, msg.typed) || (msg.own ? ownAnswer(p, msg.typed) : null) : null;
+    const ans = msg.typed ? F.match(p, msg.typed) : null;
     LR.submissions.set(pl.id, {
       id: pl.id,
       name: pl.name,
       color: pl.color,
       answerName: ans ? ans.name : "",
-      own: !!(ans && ans.own),
       pop: ans && typeof ans.pop === "number" ? ans.pop : null,
       typed: String(msg.typed || "").trim(),
       pts: ans ? ans.pts : 0,
@@ -2613,7 +2387,6 @@ function startHostRound(){
   broadcast({
     type: "round",
     poolKey: LR.settings.poolKey,
-    afterDark: LR.settings.poolKey === "afterdark",
     round: LR.roundIdx,
     total: LR.settings.rounds,
     promptIdx,
@@ -2692,7 +2465,7 @@ function startHostRound(){
     const hostPanel = $("mpBossBadge") ? $("mpBossBadge").parentElement : null;
     if (hostPanel) {
       hostPanel.style.position = "relative";
-      party.renderInkOverlay(hostPanel, { taps: 3, autoMs: 5000, afterDark: mpAfterDarkOn(), onClear: () => mpClearAutocompleteLock() });
+      party.renderInkOverlay(hostPanel, { taps: 3, autoMs: 5000, onClear: () => mpClearAutocompleteLock() });
     }
   }
 
@@ -2702,11 +2475,11 @@ function startHostRound(){
       if (phase !== "answer" || LR.submissions.has("host") || hostStunLocked) return;
       const v = $("mpAnswer").value;
       if (!v.trim()) return;
-      const ans = mpSubmit(p, v);
+      const ans = F.match(p, v);
       if (ans) {
         mpClearAutocompleteLock();
         const hp = LR.players.find(x => x.id === "host");
-        LR.submissions.set("host", { id: "host", name: hp.name, color: hp.color, answerName: ans.name, own: !!ans.own, pop: typeof ans.pop === "number" ? ans.pop : null, typed: v.trim(), pts: ans.pts });
+        LR.submissions.set("host", { id: "host", name: hp.name, color: hp.color, answerName: ans.name, pop: typeof ans.pop === "number" ? ans.pop : null, typed: v.trim(), pts: ans.pts });
         hp.locked = true;
         sfx("score", F.tierOf(ans.pts)[2], ans.pts);
         $("mpAnswer").disabled = true;
@@ -2719,7 +2492,7 @@ function startHostRound(){
         return;
       }
       $("mpFeedback").style.color = "var(--pink)";
-      mpRejected(p, v);
+      mpRejected(v);
     sfx("wrong");
       $("mpAnswer").classList.remove("shake");
       void $("mpAnswer").offsetWidth;
@@ -2767,8 +2540,8 @@ function startHostRound(){
         if (hostPlays && !LR.submissions.has("host")) {
           const hp = LR.players.find(x => x.id === "host");
           const v = $("mpAnswer").value;
-          const ans = v.trim() ? mpMatch(p, v) : null;
-          LR.submissions.set("host", { id: "host", name: hp.name, color: hp.color, answerName: ans ? ans.name : "", own: !!(ans && ans.own), typed: v.trim(), pts: ans ? ans.pts : 0 });
+          const ans = v.trim() ? F.match(p, v) : null;
+          LR.submissions.set("host", { id: "host", name: hp.name, color: hp.color, answerName: ans ? ans.name : "", typed: v.trim(), pts: ans ? ans.pts : 0 });
           hp.locked = true;
         }
         mpSetTimeout(() => { if (LR.phase === "round") finishHostRound(); }, 1200);
@@ -3030,7 +2803,7 @@ function finishHostRound(){
     const hostPl = LR.players.find(x => x.id === "host");
     party.renderGadgetPicker($("lrHostGadgetSlot"), heldGadgets["host"] || [], rivals, (gadgetId, targetId) => {
       party.useGadget(LR.partyState, "host", targetId, gadgetId);
-    }, { myTeam: hostPl ? hostPl.team : null, blockTeammates: !!LR.settings.teamBattle, afterDark: mpAfterDarkOn() });
+    }, { myTeam: hostPl ? hostPl.team : null, blockTeammates: !!LR.settings.teamBattle });
   }
   if (hostPlays && nextIsWagerRound && party && $("lrHostWagerSlot")) {
     const hostPl = LR.players.find(x => x.id === "host");
@@ -3235,8 +3008,7 @@ function handleClientMsg(msg){
   if ("controllerId" in msg) LR.controllerId = msg.controllerId;
   if (msg.settings) LR.settings = msg.settings;
   if (msg.type === "lobby") {
-    if (LR.phase === "lobby" || LR.phase === "idle") { mpAdPool = null; adSetTheme(false); }
-    else if (LR.settings) xmasMpTheme(LR.settings.poolKey);
+    if (LR.phase !== "lobby" && LR.phase !== "idle" && LR.settings) xmasMpTheme(LR.settings.poolKey);
     LR.players = msg.players || [];
     if (LR.phase === "lobby") renderClientLobby();
   } else if (msg.type === "round") {
@@ -3342,25 +3114,25 @@ function renderClientRound(msg){
   let stunLocked = false;
   if (eff && eff.inked && party) {
     try { if (window.FathomAutocomplete && window.FathomAutocomplete.setDisabled) window.FathomAutocomplete.setDisabled(true); } catch (e) {}
-    inkHandle = party.renderInkOverlay($("mpPlayPanel"), { taps: 3, autoMs: 5000, afterDark: mpAfterDarkOn(), onClear: () => mpClearAutocompleteLock() });
+    inkHandle = party.renderInkOverlay($("mpPlayPanel"), { taps: 3, autoMs: 5000, onClear: () => mpClearAutocompleteLock() });
   }
 
   let phase = "preview";
   let t0 = performance.now();
   let locked = false;
 
-  function sendLock(typed, accepted, own){
+  function sendLock(typed, accepted){
     if (locked) return;
     locked = true;
     mpClearAutocompleteLock();
     if (inkHandle && inkHandle.remove) try { inkHandle.remove(); } catch (e) {}
     if (stunHandle && stunHandle.stop) try { stunHandle.stop(); } catch (e) {}
-    if (accepted) { const a0 = mpMatch(p, typed); sfx("score", a0 ? F.tierOf(a0.pts)[2] : 1, a0 ? a0.pts : 0); }
+    if (accepted) { const a0 = F.match(p, typed); sfx("score", a0 ? F.tierOf(a0.pts)[2] : 1, a0 ? a0.pts : 0); }
     $("mpAnswer").disabled = true;
     $("mpSend").disabled = true;
     $("mpFeedback").style.color = accepted ? "#34f59a" : "var(--dim)";
     $("mpFeedback").textContent = accepted ? "Locked in! Waiting for reveal..." : "Time up! Waiting for reveal...";
-    try { LR.hostConn.send({ type: "submit", round: msg.round, typed, own: !!own }); } catch (e) {}
+    try { LR.hostConn.send({ type: "submit", round: msg.round, typed }); } catch (e) {}
   }
 
   $("mpEntry").addEventListener("submit", e => {
@@ -3368,10 +3140,10 @@ function renderClientRound(msg){
     if (phase !== "answer" || locked || stunLocked) return;
     const v = $("mpAnswer").value;
     if (!v.trim()) return;
-    const a = mpSubmit(p, v);
-    if (a) { sendLock(v.trim(), true, !!a.own); return; }
+    const a = F.match(p, v);
+    if (a) { sendLock(v.trim(), true); return; }
     $("mpFeedback").style.color = "var(--pink)";
-    mpRejected(p, v);
+    mpRejected(v);
     sfx("wrong");
     $("mpAnswer").classList.remove("shake");
     void $("mpAnswer").offsetWidth;
@@ -3538,7 +3310,7 @@ function renderClientReveal(msg){
     const rivals = msg.standings.filter(x => x.id !== LR.myId).map(x => ({ id: x.id, name: x.name, team: x.team || null }));
     party.renderGadgetPicker($("lrClientGadgetSlot"), held, rivals, (gadgetId, targetId) => {
       try { LR.hostConn.send({ type: "gadget_use", gadget: gadgetId, target: targetId }); } catch (e) {}
-    }, { myTeam: myPl ? myPl.team : null, blockTeammates: !!LR.settings.teamBattle, afterDark: mpAfterDarkOn() });
+    }, { myTeam: myPl ? myPl.team : null, blockTeammates: !!LR.settings.teamBattle });
   }
   if (msg.nextIsWagerRound && party && $("lrClientWagerSlot")) {
     party.renderWagerPicker($("lrClientWagerSlot"), (myPl ? myPl.pts : 0) * 10, pct => {

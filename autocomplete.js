@@ -60,7 +60,6 @@
   // The dictionary is filled in small steps while the page is idle, and looked up by the first two letters
   // of each word, so typing stays quick even with 150,000+ names.
   function addPrompt(p) {
-    var isAd = !!p && p.cat === "afterdark"; // 18+ names never show up in the regular game
     (Array.isArray(p && p.answers) ? p.answers : []).forEach(function (a) {
       var name = typeof a === "string" ? a : (a && a.name);
       if (!name) return;
@@ -69,8 +68,8 @@
       if (!n) return;
       var pop = (a && typeof a === "object" && isFinite(a.pop)) ? +a.pop : 10;
       var cur = state.map.get(n);
-      if (cur) { cur.count++; if (pop > cur.pop) cur.pop = pop; if (!isAd) { cur.ad = false; cur.name = cur.wasAd ? name : cur.name; cur.wasAd = false; } return; }
-      cur = { name: name, n: n, words: n.split(" "), pop: pop, count: 1, ad: isAd, wasAd: isAd };
+      if (cur) { cur.count++; if (pop > cur.pop) cur.pop = pop; return; }
+      cur = { name: name, n: n, words: n.split(" "), pop: pop, count: 1 };
       state.map.set(n, cur); state.dict.push(cur);
       var seen = {};
       cur.words.forEach(function (w) {
@@ -126,66 +125,6 @@
     return false;
   }
 
-  // ---------- After Dark: suggestions that fit the question on screen, crudest first ----------
-  function adOn() {
-    var b = root.document && root.document.body;
-    return !!(b && b.classList && b.classList.contains("after-dark-mode"));
-  }
-  function adPrompt(input) {
-    if (!adOn() || !input || !input.closest) return null;
-    var panel = input.closest(".panel"), h = panel && panel.querySelector("h2");
-    if (!h) return null;
-    if (!state.adMap) {
-      state.adMap = new Map();
-      var k = 0, open = {};
-      (root.AFTER_DARK_OPEN || []).forEach(function (i) { open[i] = 1; });
-      getPrompts().forEach(function (p) { if (p && p.cat === "afterdark") { state.adMap.set(p.q, { p: p, open: !!open[k] }); k++; } });
-    }
-    return state.adMap.get(h.textContent) || null;
-  }
-  function pickSome(a) {
-    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; }
-    return a;
-  }
-  // Only about 5% of suggestions may be worth the full 1,000m: in about 1 turn in 3, one of the 8 is.
-  // Players can still type any 1,000m answer themselves; it just isn't offered.
-  var TOP_TURNS = 0.35;
-  function adTurn(inst, ad) {
-    if (inst.adFor === ad) return;
-    var top = [], mid = [], low = [];
-    ad.p.answers.forEach(function (a) { if (a.name.length <= 60) (a.pts >= 100 ? top : a.pts >= 80 ? mid : low).push(a.name); });
-    inst.adFor = ad;
-    inst.top = Math.random() < TOP_TURNS && top.length ? pickSome(top)[0] : null;
-    inst.extras = (inst.top ? [inst.top] : []).concat(pickSome(mid), pickSome(low)).slice(0, 8); // same extras for the whole turn
-  }
-  // Half match the typing, half are extras, dealt alternately. Prompts with real answers only get matches.
-  function adMix(inst, ad, query) {
-    if (!norm(query)) return []; // nothing until typing starts
-    adTurn(inst, ad);
-    if (!ad.open) return adSuggest(ad.p, query, 8, false, inst.top);
-    var hit = adSuggest(ad.p, query, 4, true, inst.top), q = norm(query);
-    var ex = inst.extras.filter(function (x) { return hit.indexOf(x) < 0 && norm(x) !== q; }).slice(0, 8 - hit.length), out = [];
-    while (hit.length || ex.length) { if (hit.length) out.push(hit.shift()); if (ex.length) out.push(ex.shift()); }
-    return out;
-  }
-  // Typing: this question's own answers first (any word, nicknames too), then the general list.
-  function adSuggest(p, query, limit, ownOnly, topName) {
-    var q = norm(query), hits = [];
-    if (!q || (q.length < 2 && !ownOnly)) return [];
-    var hidden = {};
-    p.answers.forEach(function (a) {
-      var n = norm(a.name); if (a.pts >= 100 && a.name !== topName) { hidden[n] = 1; return; }
-      if (n === q) return;
-      var own = (" " + n).indexOf(" " + q) >= 0;
-      if (own || (a.keys || []).some(function (k) { return (" " + k).indexOf(" " + q) >= 0; })) hits.push({ name: a.name, s: a.pts + (own ? 30 : 0) });
-    });
-    hits.sort(function (a, b) { return b.s - a.s; });
-    var res = hits.slice(0, limit).map(function (h) { return h.name; }), seen = {};
-    res.forEach(function (x) { seen[norm(x)] = 1; });
-    if (!ownOnly && !COMMON_SHORT[q]) suggest(query, limit).forEach(function (x) { if (res.length < limit && !seen[norm(x)] && !hidden[norm(x)]) res.push(x); });
-    return res;
-  }
-
   // Best-known names first, with a lift for a whole word typed and for names that start with what was typed.
   function suggest(query, limit) {
     if (!state.source) rebuild();
@@ -197,7 +136,6 @@
     for (var i = 0; i < list.length; i++) {
       var e = list[i], at;
       if (e.n === q) continue; // already fully typed
-      if (e.ad && !adOn()) continue;
       if (e.n.indexOf(q) === 0) at = 0;
       else { at = e.n.indexOf(" " + q); if (at < 0) continue; at++; }
       var end = e.n.charAt(at + q.length);
@@ -227,7 +165,6 @@
     "box-shadow:0 0 0 1px rgba(79,216,255,.18) inset,0 2px 0 rgba(0,0,0,.45);" +
     "font:600 14px/1.2 var(--mono,'IBM Plex Mono',ui-monospace,monospace);letter-spacing:.01em;" +
     "touch-action:manipulation;-webkit-tap-highlight-color:transparent;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
-    ".fathom-ac-wrap .fathom-ac-chip{white-space:normal;text-align:left}" +
     ".fathom-ac-chip:hover,.fathom-ac-chip:focus-visible{background:rgba(79,216,255,.18);outline:none}" +
     ".fathom-ac-chip:active{transform:translateY(1px);box-shadow:none}" +
     ".fathom-ac-chip mark{background:transparent;color:var(--gold,#ffd36b);font-weight:700}";
@@ -277,9 +214,7 @@
 
     function refresh() {
       if (isLanguageActive() || input.disabled || input.readOnly) return hide();
-      var ad = adPrompt(input);
-      var list = ad ? adMix(inst, ad, input.value) : suggest(input.value, opts.maxItems || state.maxItems);
-      container.classList.toggle("fathom-ac-wrap", !!ad);
+      var list = suggest(input.value, opts.maxItems || state.maxItems);
       if (!list.length) return hide();
       var html = "";
       for (var j = 0; j < list.length; j++) {

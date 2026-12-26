@@ -453,8 +453,6 @@ button:disabled{opacity:.4;cursor:default}
 <script src="summer_theme.js"></script>
 <script src="bank_jurassic.js"></script>
 <script src="jurassic_theme.js"></script>
-<script src="assets/ext/pack_ext.js"></script>
-<script src="assets/ext/theme_ext.js"></script>
 <script src="autocomplete.js"></script>
 <script src="sound.js"></script>
 <script src="upgrades.js"></script>
@@ -874,8 +872,7 @@ const CYBER_RAW=(typeof window!=="undefined"&&Array.isArray(window.CYBER_BANK))?
 const XMAS_RAW=(typeof window!=="undefined"&&Array.isArray(window.XMAS_BANK))?window.XMAS_BANK:[];
 const SUMMER_RAW=(typeof window!=="undefined"&&Array.isArray(window.SUMMER_BANK))?window.SUMMER_BANK:(typeof window!=="undefined"&&Array.isArray(window.FATHOM_SUMMER_BANK))?window.FATHOM_SUMMER_BANK:[];
 const JURASSIC_RAW=(typeof window!=="undefined"&&Array.isArray(window.JURASSIC_BANK))?window.JURASSIC_BANK:(typeof window!=="undefined"&&Array.isArray(window.FATHOM_JURASSIC_BANK))?window.FATHOM_JURASSIC_BANK:[];
-const AD_RAW=(typeof window!=="undefined"&&Array.isArray(window.AFTER_DARK_BANK))?window.AFTER_DARK_BANK:(typeof window!=="undefined"&&Array.isArray(window.FATHOM_AFTER_DARK_BANK))?window.FATHOM_AFTER_DARK_BANK:[];
-const PROMPTS=BANK.map(build("general")).concat(MED.map(build("medical")),ENT.map(build("ent")),CYBER_RAW.map(build("cyber")),XMAS_RAW.map(build("christmas")),SUMMER_RAW.map(build("summer")),JURASSIC_RAW.map(build("jurassic")),AD_RAW.map(build("afterdark")));
+const PROMPTS=BANK.map(build("general")).concat(MED.map(build("medical")),ENT.map(build("ent")),CYBER_RAW.map(build("cyber")),XMAS_RAW.map(build("christmas")),SUMMER_RAW.map(build("summer")),JURASSIC_RAW.map(build("jurassic")));
 const poolOf=f=>PROMPTS.map((p,i)=>f(p)?i:-1).filter(i=>i>=0);
 // Every accepted term in the game. Filled in small steps while the page is idle; has() finishes the job if it is needed sooner.
 const ALLKEYS={set:new Set(),i:0,
@@ -886,7 +883,7 @@ if(typeof setTimeout==="function"&&typeof document!=="undefined"){
   const fill=()=>{if(!ALLKEYS.step(performance.now()+7))idle(fill)};
   window.addEventListener("load",()=>setTimeout(()=>idle(fill),300));
 }
-const MEDICAL=poolOf(p=>p.cat==="medical"), ENTP=poolOf(p=>p.cat==="ent"), CYBER=poolOf(p=>p.cat==="cyber"), CORE=poolOf(p=>p.cat!=="ent"&&p.cat!=="cyber"&&p.cat!=="christmas"&&p.cat!=="summer"&&p.cat!=="jurassic"&&p.cat!=="afterdark"), XMAS=poolOf(p=>p.cat==="christmas"), SUMMER=poolOf(p=>p.cat==="summer"), JURASSIC=poolOf(p=>p.cat==="jurassic"), AFTERDARK=poolOf(p=>p.cat==="afterdark");
+const MEDICAL=poolOf(p=>p.cat==="medical"), ENTP=poolOf(p=>p.cat==="ent"), CYBER=poolOf(p=>p.cat==="cyber"), CORE=poolOf(p=>p.cat!=="ent"&&p.cat!=="cyber"&&p.cat!=="christmas"&&p.cat!=="summer"&&p.cat!=="jurassic"), XMAS=poolOf(p=>p.cat==="christmas"), SUMMER=poolOf(p=>p.cat==="summer"), JURASSIC=poolOf(p=>p.cat==="jurassic");
 // Matching, most forgiving last: exact name or alias; without a trailing word like "nerve";
 // a typo of the whole answer (same first letter and same digits, 1 slip for 5-8 letters, 2 beyond);
 // then a partial answer, which counts only when it fits exactly one accepted answer.
@@ -1226,7 +1223,6 @@ function jurassicThemeOn(on){
 /* turn on exactly one ocean theme (or none) */
 function oceanThemesFor(mode){
   xmasMpOn=false;
-  try{const TAD=window.FathomAfterDarkTheme;if(TAD&&TAD.active){TAD.setActive(false);if(TAD.clearEffects)TAD.clearEffects()}const AAD=window.FathomAfterDarkAudio;if(AAD&&AAD.stopMusic)AAD.stopMusic()}catch(e){}
   xmasThemeOn(isXmas(mode));
   summerThemeOn(isSummer(mode));
   jurassicThemeOn(isJurassic(mode));
@@ -1273,7 +1269,7 @@ function ensureOrder(){
     S.order=S.order.concat(shufflePool(Math.random,themePoolFor(S.mode)||CORE));
   }
 }
-function zoneAt(d){const TAD=(typeof window!=="undefined")?window.FathomAfterDarkTheme:null;if(TAD&&TAD.active){try{return TAD.zoneAt(d)}catch(e){}}const T=XT();if(T&&T.active){try{return T.zoneAt(d)}catch(e){}}const TS_=ST();if(TS_&&TS_.active){try{return TS_.zoneAt(d)}catch(e){}}const TJ=JT();if(TJ&&TJ.active){try{return TJ.zoneAt(d)}catch(e){}}return d<1?"SURFACE":d<200?"SUNLIT ZONE":d<1000?"TWILIGHT ZONE":d<4000?"MIDNIGHT ZONE":d<6000?"ABYSSAL ZONE":d<FLOOR?"HADAL ZONE":d<16000?"OCEANIC CRUST":d<24000?"UPPER MANTLE":d<36000?"LOWER MANTLE":d<52000?"OUTER CORE":"INNER CORE"}
+function zoneAt(d){const T=XT();if(T&&T.active){try{return T.zoneAt(d)}catch(e){}}const TS_=ST();if(TS_&&TS_.active){try{return TS_.zoneAt(d)}catch(e){}}const TJ=JT();if(TJ&&TJ.active){try{return TJ.zoneAt(d)}catch(e){}}return d<1?"SURFACE":d<200?"SUNLIT ZONE":d<1000?"TWILIGHT ZONE":d<4000?"MIDNIGHT ZONE":d<6000?"ABYSSAL ZONE":d<FLOOR?"HADAL ZONE":d<16000?"OCEANIC CRUST":d<24000?"UPPER MANTLE":d<36000?"LOWER MANTLE":d<52000?"OUTER CORE":"INNER CORE"}
 function modeName(m=S.mode){
   if(m==="daily")return "Dive #"+dayNumber();
   if(m==="medical")return "Medical dive";
@@ -2296,11 +2292,9 @@ function render(ts){
   }
   const XC=XT();
   const SC=ST(), JC=JT();
-  const ADC=(typeof window!=="undefined")?window.FathomAfterDarkTheme:null;
-  const adDraw=!!(ADC&&ADC.active);
   const summerDraw=!!(SC&&SC.active), jurDraw=!!(JC&&JC.active);
-  const xmasDraw=adDraw||!!(XC&&XC.active)||summerDraw||jurDraw;
-  const TC=adDraw?ADC:summerDraw?SC:jurDraw?JC:XC;
+  const xmasDraw=!!(XC&&XC.active)||summerDraw||jurDraw;
+  const TC=summerDraw?SC:jurDraw?JC:XC;
   const themeHidesSub=()=>{try{if(XC&&XC.active&&XC.krampusHidesSub&&XC.krampusHidesSub())return true;if(summerDraw&&SC.isSubEaten&&SC.isSubEaten())return true;if(jurDraw&&JC.isSubEaten&&JC.isSubEaten())return true}catch(e){}return false};
   const reduceNow=REDUCE||(window.FathomSettings&&window.FathomSettings.isReducedMotion&&window.FathomSettings.isReducedMotion());
   const xenv=xmasDraw?{lx,lw,lh,sy,mpp,cam,t,ts,reduce:reduceNow}:null;
@@ -2432,7 +2426,7 @@ if(typeof window!=="undefined"){
     setMultiSubs:subs=>{MULTI_SUBS=subs},
   LANGBANK,translationScore,langNorm,startLanguage,
     XMAS,xmasThemeOn,xmasMusic,xmasOutcome,xmasSleigh,
-    SUMMER,JURASSIC,AFTERDARK,isSummer,isJurassic,isThemedOcean,isEndless,isTimed,summerThemeOn,jurassicThemeOn,oceanThemesFor,
+    SUMMER,JURASSIC,isSummer,isJurassic,isThemedOcean,isEndless,isTimed,summerThemeOn,jurassicThemeOn,oceanThemesFor,
     getPowerUps:()=>PU,
     getPbDebug:()=>PB_DEBUG,selectHomeTab,
     startPractice,startCustomPack,isBossEnabled,

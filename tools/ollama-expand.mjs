@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "bank_ollama_answers.js"), PROG = path.join(ROOT, "tools", ".ollama-progress.json");
-const CATS = ["general", "medical", "ent", "cyber", "christmas", "summer", "jurassic", "afterdark", "all"];
+const CATS = ["general", "medical", "ent", "cyber", "christmas", "summer", "jurassic", "all"];
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i < 0 ? d : (process.argv[i + 1] ?? d); };
 const model = arg("model"), cat = arg("cat", "all"), redo = process.argv.includes("--redo");
 const num = (n, d) => { const v = Number(arg(n, d)); if (!(v > 0)) { console.error("--" + n + " must be a positive number"); process.exit(1); } return v; };
@@ -24,7 +24,7 @@ if (!CATS.includes(cat)) { console.error("--cat must be one of: " + CATS.join(",
 /* Load the real game logic so duplicates are judged by the game's own matcher. */
 const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
 const w = { console }; w.window = w; const ctx = vm.createContext(w);
-for (const m of html.matchAll(/<script src="((?:bank_|assets\/ext\/pack)[^"]+)"/g)) {
+for (const m of html.matchAll(/<script src="(bank_[^"]+)"/g)) {
   vm.runInContext(fs.readFileSync(path.join(ROOT, m[1]), "utf8"), ctx, { filename: m[1] });
 }
 vm.runInContext(html.slice(html.indexOf("const BANK=["), html.indexOf("//LOGIC-END")) + ";window.X={PROMPTS,norm}", ctx);

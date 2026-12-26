@@ -31,35 +31,22 @@
     return out;
   }
 
-  /* After Dark (18+) Endless boss tiers: used only for Endless After Dark multiplayer rounds. */
-  var AD_BOSS_NAMES = [
-    "WALK OF SHAME BOSS", "OPEN BAR BLACKOUT", "3AM EX-TEXT LEVIATHAN", "NO-TELL MOTEL TITAN", "VIP BACKROOM OVERLORD",
-    "HANGOVER FROM HELL", "VEGAS CHAPEL BOSS", "LAST CALL LEVIATHAN", "AFTER HOURS TITAN", "BLACKOUT OVERLORD"
-  ];
-  function adBossName(tier) {
-    if (tier <= AD_BOSS_NAMES.length) return AD_BOSS_NAMES[tier - 1];
-    var cycle = Math.floor((tier - 1) / AD_BOSS_NAMES.length) + 1;
-    return AD_BOSS_NAMES[(tier - 1) % AD_BOSS_NAMES.length] + " " + toRoman(cycle);
-  }
-
   function bossName(tier) {
     if (tier <= BOSS_NAMES.length) return BOSS_NAMES[tier - 1];
     var cycle = Math.floor((tier - 1) / BOSS_NAMES.length) + 1;
     return BOSS_NAMES[(tier - 1) % BOSS_NAMES.length] + " " + toRoman(cycle);
   }
 
-  function getBossConfig(roundIndex1Based, opts) {
+  function getBossConfig(roundIndex1Based) {
     var n = Math.max(10, Math.floor(Number(roundIndex1Based) || 10));
     var tier = Math.max(1, Math.floor(n / 10));
-    var ad = !!(opts && (opts === "afterdark" || opts.afterDark || opts.theme === "afterdark" || opts.poolKey === "afterdark"));
     return {
-      title: ad ? adBossName(tier) : bossName(tier),
-      subtitle: ad ? "After Dark boss \u00b7 2x depth \u00b7 Fast clock" : "2x depth \u00b7 Fast clock",
+      title: bossName(tier),
+      subtitle: "2x depth \u00b7 Fast clock",
       timeMultiplier: 0.7,
       depthMultiplier: 2,
       tier: tier,
-      round: tier * 10,
-      afterDark: ad
+      round: tier * 10
     };
   }
 
@@ -121,13 +108,7 @@
     ".fp-boss-badge.fp-boss-pulse{animation:fpBossPulse 1.1s ease-in-out infinite}",
     "@keyframes fpBossPulse{0%,100%{box-shadow:0 0 0 2px #5a0a18,0 0 10px rgba(255,80,80,.45);border-color:#ffd36b}50%{box-shadow:0 0 0 2px #ffd36b,0 0 26px rgba(255,120,60,.85);border-color:#ff6b4a}}",
     "@media (prefers-reduced-motion: reduce){.fp-boss-badge.fp-boss-pulse{animation:none}}",
-    "body.fp-boss-round #prompt{text-shadow:0 0 10px rgba(255,90,90,.55)}",
-    ".fp-boss-badge.fp-boss-ad{border-color:#ff3fb4;background:linear-gradient(180deg,rgba(150,0,80,.94),rgba(60,0,40,.94));color:#ffe6f7;box-shadow:0 0 0 2px #3a0022,0 0 20px rgba(255,63,180,.75)}",
-    ".fp-boss-badge.fp-boss-ad .fp-boss-title{color:#ff7ad9;text-shadow:2px 2px 0 #3a0022,0 0 12px #ff3fb4}",
-    ".fp-boss-badge.fp-boss-ad .fp-boss-sub{color:#ffd6f0}",
-    ".fp-boss-badge.fp-boss-ad.fp-boss-pulse{animation-name:fpBossAdPulse}",
-    "@keyframes fpBossAdPulse{0%,100%{box-shadow:0 0 0 2px #3a0022,0 0 10px rgba(255,63,180,.5);border-color:#ff3fb4}50%{box-shadow:0 0 0 2px #ff7ad9,0 0 28px rgba(255,30,80,.9);border-color:#ff1e50}}",
-    "body.fp-boss-ad-round #mpPrompt{text-shadow:0 0 10px rgba(255,63,180,.65)}"
+    "body.fp-boss-round #prompt{text-shadow:0 0 10px rgba(255,90,90,.55)}"
   ].join("");
 
   function injectBossCss(doc) {
@@ -147,13 +128,12 @@
     while (elx.firstChild) elx.removeChild(elx.firstChild);
     if (!cfg) {
       elx.hidden = true;
-      elx.classList.remove("fp-boss-badge", "fp-boss-pulse", "fp-boss-ad");
-      if (doc.body) { doc.body.classList.remove("fp-boss-round"); doc.body.classList.remove("fp-boss-ad-round"); }
+      elx.classList.remove("fp-boss-badge", "fp-boss-pulse");
+      if (doc.body) { doc.body.classList.remove("fp-boss-round"); }
       return null;
     }
     elx.hidden = false;
     elx.classList.add("fp-boss-badge", "fp-boss-pulse");
-    elx.classList.toggle("fp-boss-ad", !!cfg.afterDark);
     elx.setAttribute("role", "status");
     elx.setAttribute("aria-live", "polite");
     var t = doc.createElement("div"); t.className = "fp-boss-title";
@@ -161,7 +141,7 @@
     var s = doc.createElement("div"); s.className = "fp-boss-sub";
     s.textContent = String(cfg.subtitle || "2x depth \u00b7 Fast clock");
     elx.appendChild(t); elx.appendChild(s);
-    if (doc.body) { doc.body.classList.add("fp-boss-round"); doc.body.classList.toggle("fp-boss-ad-round", !!cfg.afterDark); }
+    if (doc.body) { doc.body.classList.add("fp-boss-round"); }
     return elx;
   }
 
@@ -870,7 +850,6 @@
     version: 1,
     boss: {
       ENDLESS_MODES: ENDLESS_MODES.slice(),
-      AD_BOSS_NAMES: AD_BOSS_NAMES.slice(),
       isEndlessMode: isEndlessMode,
       isBossRound: isBossRound,
       getBossConfig: getBossConfig,

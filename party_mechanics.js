@@ -13,21 +13,6 @@
     torpedo: { id: "torpedo", name: "Torpedo",      icon: "[>]", desc: "Knocks 150m off a rival's depth.", target: "rival" },
     shield:  { id: "shield",  name: "Sonar Shield", icon: "[O]", desc: "Deflects the next Sea Mine or Torpedo aimed at you.", target: "self" }
   };
-  // After Dark (18+) reskins: same mechanics, different names and pixel art. Only used when afterDark is on.
-  var GADGETS_AD = {
-    mine:    { id: "mine",    name: "Chlamydia",      icon: "[*]", desc: "Infects a rival and stuns them for the first 6 seconds of the next round.", target: "rival" },
-    ink:     { id: "ink",     name: "White Splatter", icon: "[~]", desc: "Splats white splatter on a rival's screen and hides their suggestions for a round.", target: "rival" },
-    torpedo: { id: "torpedo", name: "Cigarette",      icon: "[>]", desc: "Flicks a lit cigarette at a rival and knocks 150m off their depth.", target: "rival" },
-    shield:  { id: "shield",  name: "Shot Glass",     icon: "[U]", desc: "A splash of alcohol that blocks the next Chlamydia or Cigarette aimed at you.", target: "self" }
-  };
-  var adThemeOn = false; // module-wide After Dark flag (set by multiplayer.js)
-  function isAD(opts) {
-    if (opts && typeof opts === "object" && "afterDark" in opts) return !!opts.afterDark;
-    if (opts === true) return true;
-    return adThemeOn;
-  }
-  function gadgetsFor(ad) { return ad ? GADGETS_AD : GADGETS; }
-  function setAfterDark(v) { adThemeOn = !!v; return adThemeOn; }
   var GADGET_IDS = ["mine", "ink", "torpedo", "shield"];
   var MAX_HELD = 2;
   var RARE_MAX_POP = 15;       // "rare answer" = popularity 15% or less (same scale as upgrades.js rarity)
@@ -179,7 +164,7 @@
       pl.shield = true;
       results.push({ from: a.from, target: a.from, gadget: "shield", outcome: "shield-up" });
       ev("shield", a.from, a.from);
-      state.log.push(pl.name + (state.afterDark ? " knocked back a Shot Glass." : " raised a Sonar Shield."));
+      state.log.push(pl.name + " raised a Sonar Shield.");
     });
     pend.filter(function (a) { return a.gadget !== "shield"; }).forEach(function (a) {
       var tgt = state.players[a.target], src = state.players[a.from];
@@ -191,19 +176,19 @@
         results.push({ from: a.from, target: a.target, gadget: a.gadget, outcome: "deflected" });
         ev(a.gadget, a.from, a.target, { deflected: true });
         ev("deflect", a.from, a.target, { gadget: a.gadget });
-        state.log.push(tgt.name + (state.afterDark ? "'s Shot Glass splash blocked " : "'s Sonar Shield deflected ") + src.name + "'s " + gadgetsFor(state.afterDark)[a.gadget].name + "!");
+        state.log.push(tgt.name + "'s Sonar Shield deflected " + src.name + "'s " + GADGETS[a.gadget].name + "!");
         return;
       }
       if (a.gadget === "mine") {
         fx.mine = { from: a.from, fullRound: !!state.opts.mineFullRound };
         results.push({ from: a.from, target: a.target, gadget: "mine", outcome: "hit", fullRound: fx.mine.fullRound });
         ev("mine", a.from, a.target);
-        state.log.push(src.name + (state.afterDark ? " gave Chlamydia to " : " dropped a Sea Mine on ") + tgt.name + ".");
+        state.log.push(src.name + " dropped a Sea Mine on " + tgt.name + ".");
       } else if (a.gadget === "ink") {
         fx.ink = { from: a.from };
         results.push({ from: a.from, target: a.target, gadget: "ink", outcome: "hit" });
         ev("ink", a.from, a.target);
-        state.log.push(src.name + (state.afterDark ? " hit " + tgt.name + " with White Splatter." : " splashed Squid Ink on " + tgt.name + "."));
+        state.log.push(src.name + " splashed Squid Ink on " + tgt.name + ".");
       } else if (a.gadget === "torpedo") {
         var before = d[a.target];
         var after = Math.max(0, before - TORPEDO_M);
@@ -212,7 +197,7 @@
         fx.torpedoHits.push({ from: a.from, lostM: lost });
         results.push({ from: a.from, target: a.target, gadget: "torpedo", outcome: "hit", lostM: lost, depthBefore: before, depthAfter: after });
         ev("torpedo", a.from, a.target, { lostM: lost });
-        state.log.push(src.name + (state.afterDark ? " flicked a Cigarette at " : " fired a Torpedo at ") + tgt.name + " (-" + Math.round(lost) + "m).");
+        state.log.push(src.name + " fired a Torpedo at " + tgt.name + " (-" + Math.round(lost) + "m).");
       }
     });
     state.order.forEach(function (id) { state.players[id].depthM = d[id]; });
@@ -229,8 +214,7 @@
       stunned: stunned,
       stunFullRound: full,
       stunMs: stunned ? (full ? Infinity : STUN_MS) : 0,
-      stunLabel: stunned ? (full ? "STUNNED BY " + (state.afterDark ? "CHLAMYDIA" : "SEA MINE") + ": WHOLE ROUND" : "STUNNED BY " + (state.afterDark ? "CHLAMYDIA" : "SEA MINE") + ": 6s") : "",
-      afterDark: !!state.afterDark,
+      stunLabel: stunned ? (full ? "STUNNED BY " + "SEA MINE" + ": WHOLE ROUND" : "STUNNED BY " + "SEA MINE" + ": 6s") : "",
       inked: !!fx.ink,
       hideAutocomplete: !!fx.ink,
       torpedoHits: fx.torpedoHits.slice(),
@@ -250,7 +234,7 @@
 
   // Stun countdown helper: elapsedMs since the answer phase began.
   function stunStatus(effect, elapsedMs, opts) {
-    var who = ((effect && effect.afterDark) || isAD(opts)) ? "CHLAMYDIA" : "SEA MINE";
+    var who = "SEA MINE";
     if (!effect || !effect.stunned) return { locked: false, leftMs: 0, label: "" };
     if (effect.stunFullRound) return { locked: true, leftMs: Infinity, label: "STUNNED BY " + who + ": WHOLE ROUND" };
     var left = Math.max(0, STUN_MS - (elapsedMs || 0));
@@ -418,92 +402,6 @@
     });
     ctx.restore();
   }
-  // ---------- After Dark TV art ----------
-  function drawGerm(ctx, x, y, t) {
-    var pulse = (t / 160 | 0) % 2;
-    ctx.save();
-    ctx.shadowColor = pulse ? "#7dff3f" : "#ff3fb4"; ctx.shadowBlur = 10;
-    for (var a = 0; a < 8; a++) {
-      var ang = a * Math.PI / 4 + (t / 900);
-      var ex = x + Math.cos(ang) * 10, ey = y + Math.sin(ang) * 10;
-      px(ctx, x + Math.cos(ang) * 6, y + Math.sin(ang) * 6, 2, 2, "#39d353");
-      px(ctx, ex - 1, ey - 1, 3, 3, a % 2 ? "#ff3fb4" : "#7dff3f");
-    }
-    px(ctx, x - 5, y - 6, 10, 12, "#39d353");
-    px(ctx, x - 6, y - 5, 12, 10, "#39d353");
-    px(ctx, x - 4, y - 4, 3, 3, "#d8ffb0");
-    px(ctx, x - 3, y - 2, 2, 3, "#12041a");
-    px(ctx, x + 2, y - 2, 2, 3, "#12041a");
-    px(ctx, x - 2, y + 3, 5, 1, "#12041a");
-    ctx.restore();
-  }
-  function drawGermBurst(ctx, x, y, p) {
-    var r = 6 + p * 26;
-    var cols = ["#eaffd0", "#7dff3f", "#ff3fb4", "#39d353"];
-    for (var i = 0; i < 12; i++) {
-      var ang = i * Math.PI / 6 + p;
-      var rr = r * (0.7 + 0.3 * ((i % 3) / 2));
-      px(ctx, x + Math.cos(ang) * rr - 2, y + Math.sin(ang) * rr - 2, 4, 4, cols[Math.min(3, (p * 4 | 0) + (i % 2))]);
-    }
-    if (p < 0.35) { px(ctx, x - 6, y - 6, 12, 12, "#ffffff"); }
-  }
-  function drawCigarette(ctx, x, y, dx, dy, now) {
-    var horiz = Math.abs(dx) >= Math.abs(dy);
-    var dir = horiz ? (dx >= 0 ? 1 : -1) : (dy >= 0 ? 1 : -1);
-    ctx.save();
-    if (horiz) {
-      px(ctx, x - dir * 9 - (dir > 0 ? 0 : 4), y - 2, 4, 4, "#d9a35b");   // tan filter
-      px(ctx, x - 6, y - 2, 12, 4, "#f7f7f2");                             // white paper
-      px(ctx, x + dir * 6 - (dir > 0 ? 0 : 3), y - 2, 3, 4, (now / 90 | 0) % 2 ? "#ff7a1a" : "#ffb347"); // ember
-      px(ctx, x + dir * 8 - (dir > 0 ? 0 : 1), y - 1, 1, 2, "#fff1b0");
-      for (var b = 1; b <= 4; b++) {
-        var sx = x - dir * (10 + b * 5), sy = y - 3 - b * 3 + ((b + (now / 120 | 0)) % 2) * 2;
-        px(ctx, sx, sy, 2 + (b >> 1), 2 + (b >> 1), "rgba(225,225,230," + (0.7 - b * 0.13).toFixed(2) + ")");
-      }
-    } else {
-      px(ctx, x - 2, y - dir * 9 - (dir > 0 ? 0 : 4), 4, 4, "#d9a35b");
-      px(ctx, x - 2, y - 6, 4, 12, "#f7f7f2");
-      px(ctx, x - 2, y + dir * 6 - (dir > 0 ? 0 : 3), 4, 3, (now / 90 | 0) % 2 ? "#ff7a1a" : "#ffb347");
-      for (var c = 1; c <= 4; c++) px(ctx, x + ((c + (now / 120 | 0)) % 2) * 2 - 1, y - dir * (10 + c * 5), 2, 2, "rgba(225,225,230," + (0.7 - c * 0.13).toFixed(2) + ")");
-    }
-    ctx.restore();
-  }
-  function drawWhiteSplatter(ctx, x, y, p, now) {
-    var blobs = [[0, 0, 16], [-14, 6, 10], [13, -5, 11], [6, 12, 9], [-8, -11, 8], [16, 9, 7], [-18, -4, 5], [3, -15, 5]];
-    var grow = Math.min(1, p * 4);
-    var fade = p > 0.75 ? 1 - (p - 0.75) / 0.25 : 1;
-    ctx.save();
-    ctx.globalAlpha = 0.92 * fade;
-    blobs.forEach(function (b, i) {
-      var wob = Math.sin(now / 300 + i) * 1.5;
-      var r = b[2] * grow;
-      px(ctx, x + b[0] - r + wob + 1, y + b[1] - r * 0.7 + 1, r * 2, r * 1.4, "rgba(190,185,175,.85)");
-      px(ctx, x + b[0] - r + wob, y + b[1] - r * 0.7, r * 2, r * 1.4, i % 2 ? "#ffffff" : "#f4f2ec");
-    });
-    ctx.restore();
-  }
-  function drawShotGlass(ctx, x, y, s) {
-    // small pixel shot glass with amber liquor
-    px(ctx, x - 4 * s, y - 5 * s, 8 * s, 10 * s, "rgba(210,240,255,.55)");
-    px(ctx, x - 3 * s, y - 1 * s, 6 * s, 5 * s, "#e8a32a");
-    px(ctx, x - 3 * s, y - 1 * s, 6 * s, 1 * s, "#ffd98a");
-    px(ctx, x - 4 * s, y + 4 * s, 8 * s, 2 * s, "rgba(230,245,255,.85)");
-    px(ctx, x - 3 * s, y - 4 * s, 1 * s, 3 * s, "#ffffff");
-  }
-  function drawShotAura(ctx, x, y, now) {
-    var pulse = Math.sin(now / 260) * 2;
-    ctx.save();
-    ctx.shadowColor = "#ffb52e"; ctx.shadowBlur = 10;
-    ring(ctx, x, y, 20 + pulse, "rgba(255,181,46,.95)", 2);
-    ring(ctx, x, y, 24 + pulse, "rgba(255,214,110,.5)", 2);
-    for (var i = 0; i < 6; i++) {
-      var ang = i * Math.PI / 3 + now / 700;
-      px(ctx, x + Math.cos(ang) * (27 + pulse), y + Math.sin(ang) * (27 + pulse), 2, 2, i % 2 ? "#ffd98a" : "#e8a32a");
-    }
-    drawShotGlass(ctx, x, y - 30, 1);
-    ctx.restore();
-  }
-
   function drawShield(ctx, x, y, now) {
     var pulse = Math.sin(now / 260) * 2;
     ctx.save();
@@ -519,7 +417,6 @@
   function drawTVEffects(ctx, w, h, subs, now, state, opts) {
     var st = state || activeState;
     if (!ctx || !st || !subs || !subs.length) return;
-    var ad = (opts && typeof opts === "object" && "afterDark" in opts) ? !!opts.afterDark : (st.afterDark != null ? !!st.afterDark : adThemeOn);
     now = typeof now === "number" ? now : Date.now();
     if (tvClock.start == null || now < tvClock.start) tvClock.start = now;
     var t = now - tvClock.start;
@@ -528,14 +425,14 @@
     st.order.forEach(function (id) {
       if (!st.players[id].shield) return;
       var s = subFor(st, subs, id);
-      if (s) { if (ad) drawShotAura(ctx, s.x, s.y, now); else drawShield(ctx, s.x, s.y, now); }
+      if (s) { drawShield(ctx, s.x, s.y, now); }
     });
     // persistent mine markers on stunned subs
     st.order.forEach(function (id) {
       var fx = st.effects[id];
       if (fx && fx.mine) {
         var s = subFor(st, subs, id);
-        if (s) { if (ad) drawGerm(ctx, s.x + 18, s.y - 12, now); else drawMine(ctx, s.x + 18, s.y - 12, now); }
+        if (s) { drawMine(ctx, s.x + 18, s.y - 12, now); }
       }
     });
     st.events.forEach(function (e, i) {
@@ -548,36 +445,33 @@
       var tgt = subFor(st, subs, e.target), src = subFor(st, subs, e.from);
       if (!tgt) return;
       if (e.kind === "mine") {
-        if (e.deflected) { if (ad) drawGerm(ctx, tgt.x + 18 - p * 30, tgt.y - 12 - p * 20, now); else drawMine(ctx, tgt.x + 18 - p * 30, tgt.y - 12 - p * 20, now); return; }
+        if (e.deflected) { drawMine(ctx, tgt.x + 18 - p * 30, tgt.y - 12 - p * 20, now); return; }
         if (p < 0.45) {
           var q = p / 0.45;
           var sx = src ? src.x : tgt.x, sy = src ? src.y - 10 : -10;
           var mx = sx + (tgt.x + 18 - sx) * q, my = sy + (tgt.y - 12 - sy) * q - Math.sin(q * Math.PI) * 30;
-          if (ad) drawGerm(ctx, mx, my, now); else drawMine(ctx, mx, my, now);
+          drawMine(ctx, mx, my, now);
         } else {
-          if (ad) drawGermBurst(ctx, tgt.x + 6, tgt.y, (p - 0.45) / 0.55); else drawExplosion(ctx, tgt.x + 6, tgt.y, (p - 0.45) / 0.55);
-          if (p < 0.9) { if (ad) label(ctx, "CHLAMYDIA!", tgt.x, tgt.y - 30, "#7dff3f", 11); else label(ctx, "SEA MINE!", tgt.x, tgt.y - 30, "#ff934f", 11); }
+          drawExplosion(ctx, tgt.x + 6, tgt.y, (p - 0.45) / 0.55);
+          if (p < 0.9) { label(ctx, "SEA MINE!", tgt.x, tgt.y - 30, "#ff934f", 11); }
         }
       } else if (e.kind === "torpedo") {
         var ax = src ? src.x : 0, ay = src ? src.y : tgt.y;
         var dx = tgt.x - ax, dy = tgt.y - ay;
         if (p < 0.7 && !e.deflected) {
           var q2 = p / 0.7;
-          if (ad) drawCigarette(ctx, ax + dx * q2, ay + dy * q2, dx, dy, now); else drawTorpedo(ctx, ax + dx * q2, ay + dy * q2, dx, dy);
-          for (var b = 1; ad ? false : b <= 3; b++) px(ctx, ax + dx * q2 - Math.sign(dx || 1) * b * 6, ay + dy * q2 + ((b + (now / 90 | 0)) % 2) * 2 - 1, 2, 2, "rgba(190,235,255,.7)");
+          drawTorpedo(ctx, ax + dx * q2, ay + dy * q2, dx, dy);
+          for (var b = 1; b <= 3; b++) px(ctx, ax + dx * q2 - Math.sign(dx || 1) * b * 6, ay + dy * q2 + ((b + (now / 90 | 0)) % 2) * 2 - 1, 2, 2, "rgba(190,235,255,.7)");
         } else if (p < 0.7 && e.deflected) {
           var q3 = p / 0.7;
-          if (ad) drawCigarette(ctx, ax + dx * q3 * 0.8, ay + dy * q3 * 0.8, dx, dy, now); else drawTorpedo(ctx, ax + dx * q3 * 0.8, ay + dy * q3 * 0.8, dx, dy);
+          drawTorpedo(ctx, ax + dx * q3 * 0.8, ay + dy * q3 * 0.8, dx, dy);
         } else if (!e.deflected) {
           drawExplosion(ctx, tgt.x, tgt.y, (p - 0.7) / 0.3);
           label(ctx, "-" + Math.round(e.lostM != null ? e.lostM : TORPEDO_M) + "m", tgt.x, tgt.y - 32 - (p - 0.7) * 30, "#ff5c8a", 13);
         }
       } else if (e.kind === "ink") {
-        if (ad) drawWhiteSplatter(ctx, tgt.x, tgt.y, p, now); else drawInk(ctx, tgt.x, tgt.y, p, now);
-        if (p > 0.15 && p < 0.8) { if (ad) label(ctx, "WHITE SPLATTER!", tgt.x, tgt.y - 30, "#ffffff", 11); else label(ctx, "SQUID INK!", tgt.x, tgt.y - 30, "#c9a8ff", 11); }
-      } else if (e.kind === "deflect" && ad) {
-        ring(ctx, tgt.x, tgt.y, 22 + p * 16, "rgba(255,200,90," + (1 - p).toFixed(2) + ")", 3);
-        label(ctx, "BLOCKED!", tgt.x, tgt.y - 34 - p * 14, "#ffd98a", 13);
+        drawInk(ctx, tgt.x, tgt.y, p, now);
+        if (p > 0.15 && p < 0.8) { label(ctx, "SQUID INK!", tgt.x, tgt.y - 30, "#c9a8ff", 11); }
       } else if (e.kind === "deflect") {
         ring(ctx, tgt.x, tgt.y, 22 + p * 16, "rgba(160,255,255," + (1 - p).toFixed(2) + ")", 3);
         label(ctx, "DEFLECTED!", tgt.x, tgt.y - 34 - p * 14, "#7cf9ff", 13);
@@ -609,12 +503,6 @@
       ".fp-w-btn small{display:block;font:500 11px var(--mono,monospace);margin-top:4px;color:var(--dim,#9fb3d1)}",
       ".fp-clash{border:2px solid #ff5c8a;padding:8px 10px;margin-top:8px;color:#ffd6e2;font-weight:600}",
       ".fp-stun{display:inline-block;padding:6px 10px;border:2px solid #ff934f;color:#ffd36b;background:#1a0f06;font:700 12px var(--pixel,monospace);animation:fpShake .18s infinite}",
-      ".fp-ink.fp-ink-ad{background:radial-gradient(ellipse at 30% 30%,#ffffff 0%,#f3f1ea 45%,#e6e3da 100%)}",
-      ".fp-ink.fp-ink-ad .fp-ink-blob{background:#ffffff;box-shadow:0 0 10px rgba(255,255,255,.9),inset 0 0 6px rgba(210,205,190,.8)}",
-      ".fp-ink.fp-ink-ad .fp-ink-tip{background:rgba(40,10,30,.85);border-color:#ff3fb4;color:#fff}",
-      ".fp-gadgets.fp-ad .fp-g-btn{border-color:#ff3fb4;background:#1a0514}",
-      ".fp-gadgets.fp-ad .fp-g-btn.active{border-color:#ffd36b;color:#ffd36b}",
-      ".fp-stun.fp-stun-ad{border-color:#7dff3f;color:#ff7ad9;background:#12041a;box-shadow:0 0 10px rgba(125,255,63,.6)}",
       "@keyframes fpShake{0%{transform:translate(0,0)}25%{transform:translate(-2px,1px)}50%{transform:translate(2px,-1px)}75%{transform:translate(-1px,-1px)}100%{transform:translate(0,0)}}"
     ].join("\n");
     var el = document.createElement("style");
@@ -636,12 +524,11 @@
       var pos = doc.defaultView.getComputedStyle(container).position;
       if (pos === "static") container.style.position = "relative";
     }
-    var ad = isAD(opts);
     var el = doc.createElement("div");
-    el.className = ad ? "fp-ink fp-ink-ad" : "fp-ink";
-    el.setAttribute("data-ink", ad ? "white" : "dark");
+    el.className = "fp-ink";
+    el.setAttribute("data-ink", "dark");
     el.setAttribute("role", "button");
-    el.setAttribute("aria-label", ad ? "White splatter. Tap to wipe it away." : "Squid ink. Tap to wipe it away.");
+    el.setAttribute("aria-label", "Squid ink. Tap to wipe it away.");
     [[4, 6, 38, 30], [55, 2, 40, 34], [20, 45, 55, 36], [62, 58, 34, 32], [2, 66, 30, 28]].forEach(function (b) {
       var blob = doc.createElement("i");
       blob.className = "fp-ink-blob";
@@ -654,7 +541,7 @@
     var taps = 0, cleared = false, timer = null;
     function update() {
       var left = need - taps;
-      tip.textContent = (ad ? "WHITE SPLATTER! Tap " : "SQUID INK! Tap ") + left + " more time" + (left === 1 ? "" : "s") + " to wipe it away";
+      tip.textContent = ("SQUID INK! Tap ") + left + " more time" + (left === 1 ? "" : "s") + " to wipe it away";
       el.style.opacity = String(1 - taps * (0.28 / Math.max(1, need - 1)) * (need > 1 ? 1 : 0));
     }
     function remove(reason) {
@@ -685,11 +572,8 @@
     ensureStyles();
     var doc = container.ownerDocument || document;
     var held = (heldGadgets || []).filter(function (g) { return GADGETS[g]; });
-    var ad = isAD(opts);
-    var GD = gadgetsFor(ad);
     var wrap = doc.createElement("div");
-    wrap.className = ad ? "fp-gadgets fp-ad" : "fp-gadgets";
-    if (ad) wrap.setAttribute("data-theme", "afterdark");
+    wrap.className = "fp-gadgets";
     var title = doc.createElement("div");
     title.className = "label";
     title.textContent = held.length ? "Your gadgets: pick one to use before the next round" : "No gadgets right now. Land a rare answer or a 2-round streak to earn one!";
@@ -718,10 +602,10 @@
     function showTargets() {
       targets.innerHTML = "";
       if (!chosen) return;
-      desc.textContent = GD[chosen].desc;
+      desc.textContent = GADGETS[chosen].desc;
       if (chosen === "shield") {
         var sb = doc.createElement("button");
-        sb.type = "button"; sb.className = "fp-g-btn"; sb.textContent = ad ? "Knock Back a Shot Glass" : "Raise Sonar Shield";
+        sb.type = "button"; sb.className = "fp-g-btn"; sb.textContent = "Raise Sonar Shield";
         sb.onclick = function () { pick("shield", null); };
         targets.appendChild(sb);
         return;
@@ -740,7 +624,7 @@
     held.forEach(function (g, i) {
       var b = doc.createElement("button");
       b.type = "button"; b.className = "fp-g-btn"; b.setAttribute("data-gadget", g);
-      b.textContent = GD[g].icon + " " + GD[g].name;
+      b.textContent = GADGETS[g].icon + " " + GADGETS[g].name;
       if (opts.disabled) b.disabled = true;
       b.onclick = function () {
         chosen = g;
@@ -761,7 +645,7 @@
     ensureStyles();
     var doc = container.ownerDocument || document;
     var el = doc.createElement("div");
-    el.className = ((effect && effect.afterDark) || isAD(opts)) ? "fp-stun fp-stun-ad" : "fp-stun";
+    el.className = "fp-stun";
     container.appendChild(el);
     var t0 = Date.now(), iv = null;
     function upd() {
@@ -822,8 +706,7 @@
 
   var api = {
     VERSION: "party-stage1",
-    GADGETS: GADGETS, GADGETS_AD: GADGETS_AD, GADGET_IDS: GADGET_IDS.slice(),
-    setAfterDark: setAfterDark, isAfterDark: function () { return adThemeOn; }, gadgetsFor: gadgetsFor,
+    GADGETS: GADGETS, GADGET_IDS: GADGET_IDS.slice(),
     MAX_HELD: MAX_HELD, RARE_MAX_POP: RARE_MAX_POP, STUN_MS: STUN_MS, TORPEDO_M: TORPEDO_M,
     INK_TAPS: INK_TAPS, INK_AUTO_MS: INK_AUTO_MS,
     // sabotage
