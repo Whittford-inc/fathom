@@ -447,6 +447,7 @@ button:disabled{opacity:.4;cursor:default}
 <script src="bank_massive_answers.js"></script>
 <script src="bank_deep_answers.js"></script>
 <script src="bank_ollama_answers.js"></script>
+<script src="bank_fill_answers.js"></script>
 <script src="bank_christmas.js"></script>
 <script src="christmas_theme.js"></script>
 <script src="bank_summer.js"></script>
@@ -844,6 +845,7 @@ if(typeof window!=="undefined"&&window.MORE_EXTRA){for(const q in window.MORE_EX
 if(typeof window!=="undefined"&&window.MASSIVE_MORE){for(const q in window.MASSIVE_MORE){MORE[q]=MORE[q]?MORE[q]+";"+window.MASSIVE_MORE[q]:window.MASSIVE_MORE[q]}}
 if(typeof window!=="undefined"&&window.DEEP_MORE){for(const q in window.DEEP_MORE){MORE[q]=MORE[q]?MORE[q]+";"+window.DEEP_MORE[q]:window.DEEP_MORE[q]}}
 if(typeof window!=="undefined"&&window.OLLAMA_MORE){for(const q in window.OLLAMA_MORE){MORE[q]=MORE[q]?MORE[q]+";"+window.OLLAMA_MORE[q]:window.OLLAMA_MORE[q]}}
+if(typeof window!=="undefined"&&window.FILL_MORE){for(const q in window.FILL_MORE){MORE[q]=MORE[q]?MORE[q]+";"+window.FILL_MORE[q]:window.FILL_MORE[q]}}
 // Answers are unpacked the first time a prompt is needed: unpacking all 200,000+ up front made phones wait seconds.
 const build=cat=>([q,raw])=>{
   const p={q,cat};let d=null;const get=()=>d||(d=unpack(q,raw));

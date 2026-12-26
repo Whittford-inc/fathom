@@ -1,5 +1,5 @@
 /* Fathom offline-capable network-first service worker */
-const CACHE_NAME = "fathom-pwa-v50";
+const CACHE_NAME = "fathom-pwa-v51";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
@@ -21,6 +21,7 @@ const PRECACHE_URLS = [
   "./bank_massive_answers.js",
   "./bank_deep_answers.js",
   "./bank_ollama_answers.js",
+  "./bank_fill_answers.js",
   "./ollama.js",
   "./bank_christmas.js",
   "./bank_summer.js",
